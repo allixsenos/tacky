@@ -1,0 +1,60 @@
+// A dialog that shows the real label once per option.
+import type { Label } from '../shared/label.ts';
+import { geometry } from '../shared/rolls.ts';
+import { drawLabel, prepare } from './draw.ts';
+import { el } from './el.ts';
+
+export type Option = { name: string; label: Label; current?: boolean };
+export type Group = { title?: string; options: Option[] };
+
+const dialog = document.querySelector<HTMLDialogElement>('#picker')!;
+dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
+
+let drawing: Promise<unknown> = Promise.resolve();
+
+export function openPicker(title: string, groups: Group[], choose: (label: Label) => void, extras: HTMLElement[] = []) {
+  const watcher = new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      watcher.unobserve(e.target);
+      const thumb = e.target as HTMLElement, label = labels.get(thumb)!;
+      // One at a time, letting the page breathe in between.
+      drawing = drawing.then(async () => {
+        if (!thumb.isConnected) return;
+        await prepare(label);
+        thumb.replaceChildren(drawLabel(label).canvas);
+        await new Promise(requestAnimationFrame);
+      }).catch(console.error);
+    }
+  }, { root: dialog, rootMargin: '200px' });
+  const labels = new Map<HTMLElement, Label>();
+
+  const body = el('div', { className: 'picker-body' });
+  const addGroup = (g: Group) => {
+    if (!g.options.length) return;
+    const tiles = el('div', { className: 'tiles' }, ...g.options.map(o => {
+      const geo = geometry(o.label.roll, o.label.lengthMm, o.label.turned);
+      const thumb = el('div', { className: 'thumb' });
+      thumb.style.aspectRatio = `${geo.width} / ${geo.height}`;
+      labels.set(thumb, o.label);
+      watcher.observe(thumb);
+      const tile = el('button', { type: 'button', className: 'tile', onclick: () => { dialog.close(); choose(o.label); } }, thumb, el('span', {}, o.name));
+      tile.setAttribute('aria-pressed', String(!!o.current));
+      return tile;
+    }));
+    const geo = geometry(g.options[0].label.roll, g.options[0].label.lengthMm, g.options[0].label.turned);
+    tiles.style.setProperty('--tile', geo.width < geo.height ? '130px' : geo.width > geo.height * 5 ? '320px' : '220px');
+    if (g.title) body.append(el('h3', {}, g.title));
+    body.append(tiles);
+  };
+  groups.forEach(addGroup);
+
+  dialog.replaceChildren(
+    el('div', { className: 'picker-head' }, el('h2', {}, title), ...extras,
+      el('button', { type: 'button', onclick: () => dialog.close() }, 'Close')),
+    body);
+  if (!dialog.open) dialog.showModal();
+  body.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
+  return { addGroup };
+}
+export const closePicker = () => dialog.close();

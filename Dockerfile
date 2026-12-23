@@ -1,0 +1,18 @@
+FROM node:24-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+# The desktop shell is not part of the container.
+RUN npm ci --ignore-scripts
+COPY . .
+RUN node build.mjs && npm prune --omit=dev --ignore-scripts
+
+FROM node:24-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libudev1 && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=build /app/package.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+ENV HOST=0.0.0.0 PORT=5055 LABEL_DATA=/data
+VOLUME /data
+EXPOSE 5055
+CMD ["node", "dist/main.mjs"]

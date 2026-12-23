@@ -1,0 +1,62 @@
+// The app's own back end: one function from Request to Response, so the web
+// server and the desktop app share it.
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { message, type Printer } from './printer.ts';
+import type { Font } from '../web/fonts.ts';
+import type { Store } from './store.ts';
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml',
+};
+const MAX_BODY = 12 * 1024 * 1024;
+const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
+
+/** `listFonts`: the fonts on this computer, where the app may ask for them. */
+export function createHandler(webDir: string, store: Store, printer: Printer, listFonts?: () => Promise<Font[]>) {
+  return async (req: Request): Promise<Response> => {
+    const { pathname } = new URL(req.url);
+    const route = `${req.method} ${pathname}`;
+    // Other sites cannot add this header without permission we never give, so
+    // a web page elsewhere cannot print or overwrite labels.
+    if (req.method !== 'GET' && !req.headers.has('x-label-maker')) return json({ error: 'Not allowed' }, 403);
+    if (Number(req.headers.get('content-length')) > MAX_BODY) return json({ error: 'That file is too large.' }, 413);
+    try {
+      switch (route) {
+        case 'GET /state': return json(await store.state());
+        case 'PUT /state': await store.setState(await req.json()); return json({ ok: true });
+        case 'GET /templates': return json(await store.templates());
+        case 'PUT /templates': {
+          const { name, label } = await req.json();
+          if (typeof name !== 'string' || !name.trim()) return json({ error: 'Give the template a name.' }, 400);
+          await store.setTemplate(name.trim().slice(0, 80), label);
+          return json(await store.templates());
+        }
+        case 'POST /images': return json({ id: await store.addImage(new Uint8Array(await req.arrayBuffer())) });
+        case 'GET /fonts': return listFonts ? json(await listFonts()) : json({ error: 'Not found' }, 404);
+        case 'GET /printer': return json(await printer.state());
+        case 'POST /print': {
+          const { roll, width, height, bits, copies } = await req.json();
+          const count = Math.min(100, Math.max(1, Math.floor(Number(copies)) || 1));
+          const image = { width, height, bits: new Uint8Array(Buffer.from(bits, 'base64')) };
+          try { return json(await printer.print(roll, image, count)); }
+          catch (e) { return json({ error: message(e) }, 502); }
+        }
+      }
+      if (req.method !== 'GET') return json({ error: 'Not found' }, 404);
+      if (pathname.startsWith('/images/')) {
+        const data = await store.image(pathname.slice(8));
+        return data ? new Response(new Uint8Array(data), { headers: { 'content-type': 'image/png', 'cache-control': 'max-age=31536000, immutable' } }) : json({ error: 'Not found' }, 404);
+      }
+      const file = path.join(webDir, path.normalize(pathname === '/' ? '/index.html' : decodeURIComponent(pathname)));
+      const type = TYPES[path.extname(file)];
+      if (!type || !file.startsWith(webDir + path.sep)) return json({ error: 'Not found' }, 404);
+      const data = await readFile(file).catch(() => null);
+      return data ? new Response(new Uint8Array(data), { headers: { 'content-type': type, 'cache-control': 'no-cache' } }) : json({ error: 'Not found' }, 404);
+    } catch (e) {
+      console.error(route, e);
+      return json({ error: message(e) }, 500);
+    }
+  };
+}

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Label Maker</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='2' y='8' width='28' height='16' rx='4'/><path d='M8 16h9' stroke='white' stroke-width='3'/><path d='M21 13h5v6h-5z' fill='white'/></svg>">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header>
+    <h1>Label Maker</h1>
+    <label class="field">Roll <select id="roll"></select></label>
+    <label class="field" id="length-field">Length <input id="length" type="number" min="19" max="1000" step="1"> mm</label>
+    <button id="turn" type="button">Turn label</button>
+    <span class="spacer"></span>
+    <span id="printer" role="status"></span>
+    <label class="field">Copies <input id="copies" type="number" min="1" max="100" value="1"></label>
+    <button id="print" type="button" class="primary">Print</button>
+  </header>
+  <main>
+    <section id="bench" aria-label="Label">
+      <div id="stock"><div id="sheet"></div></div>
+      <div id="message" role="status"></div>
+    </section>
+    <aside>
+      <section id="block-panel"></section>
+      <section id="label-panel"></section>
+      <section id="template-panel"></section>
+    </aside>
+  </main>
+  <dialog id="picker"></dialog>
+  <input id="file" type="file" accept="image/*" hidden>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
