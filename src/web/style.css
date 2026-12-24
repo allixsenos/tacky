@@ -61,7 +61,14 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .add { position: absolute; z-index: 3; width: 28px; height: 28px; padding: 0; border-radius: 50%; translate: -50% -50%; background: #1a4fd6; border: 2px solid #fff; color: #fff; font: 600 18px/1 Barlow, sans-serif; }
 .trash { position: absolute; z-index: 3; width: 28px; height: 28px; padding: 5px; border-radius: 50%; translate: -50% -50%; background: #b3261a; border: 2px solid #fff; color: #fff; }
 .trash:hover { border-color: #fff !important; background: #8f1c12; }
-.drop { position: absolute; z-index: 4; background: #1a4fd666; pointer-events: none; }
+.moving, .moving * { cursor: grabbing !important; }
+.moving .add, .moving .trash, .moving .divider, .moving .menu { display: none; }
+.moving .block:not(.selected) { background: #ffffffb8; box-shadow: inset 0 0 0 2px #1a4fd6; }
+.moving .block.target { --edge: #1a4fd6 calc(50% - .75px) calc(50% + .75px), transparent calc(50% + .75px); background: linear-gradient(to top right, transparent calc(50% - .75px), var(--edge)), linear-gradient(to bottom right, transparent calc(50% - .75px), var(--edge)), #ffffffb8; }
+.drop { position: absolute; z-index: 4; display: grid; place-content: center; text-align: center; background: #1a4fd6e6; color: #fff; pointer-events: none; overflow: hidden; }
+.result { position: absolute; z-index: 5; bottom: 14px; display: grid; justify-items: center; gap: 6px; padding: 8px 12px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 20px #0004; pointer-events: none; }
+.result span { color: var(--quiet); }
+.result canvas { display: block; max-width: 280px; max-height: 120px; border: 1px solid #c1c8cc; }
 .menu { position: absolute; z-index: 5; display: flex; gap: 4px; padding: 5px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 20px #0004; translate: -50% 0; white-space: nowrap; }
 
 aside { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; }

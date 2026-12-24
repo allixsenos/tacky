@@ -305,43 +305,78 @@ document.addEventListener('pointerdown', e => {
   if (!(e.target as Element).closest('.menu, .add')) sheet.querySelector('.menu')?.remove();
 });
 
-/** Reports pointer positions in label dots until the button is let go. */
-function follow(move: (at: { x: number; y: number }, e: PointerEvent) => void, end?: () => void) {
+/** Reports pointer positions in label dots until the button is let go.
+ *  Returns a function that stops early. */
+function follow(move: (at: { x: number; y: number }, e: PointerEvent) => void, end?: (cancelled: boolean) => void) {
   const stop = new AbortController();
   const onMove = (e: PointerEvent) => {
     const r = sheet.getBoundingClientRect(), { width, height } = drawing!.canvas;
     move({ x: (e.clientX - r.left) / r.width * width, y: (e.clientY - r.top) / r.height * height }, e);
   };
-  const finish = () => { stop.abort(); end?.(); };
+  const finish = (e: PointerEvent) => { stop.abort(); end?.(e.type === 'pointercancel'); };
+  const quit = () => stop.abort();
   addEventListener('pointermove', onMove, { signal: stop.signal });
   addEventListener('pointerup', finish, { signal: stop.signal });
-  addEventListener('pointercancel', () => stop.abort(), { signal: stop.signal });
+  addEventListener('pointercancel', finish, { signal: stop.signal });
+  return quit;
 }
 
-/** Dragging a block onto another drops it at the nearest side. */
+/** Dragging a block onto another drops it at the nearest side. Meanwhile the
+ *  others dim, the one below the pointer shows its four sides, and a small
+ *  drawing shows the label as it would become. */
 function startMove(down: PointerEvent, id: string) {
   if (down.button) return;
   select(id);
-  let goal: { id: string; side: Side } | null = null;
-  const mark = el('div', { className: 'drop' });
-  follow((at, e) => {
-    if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 6 && !mark.isConnected) return;
-    goal = null;
-    mark.remove();
-    for (const [other, r] of drawing!.boxes) {
-      if (other === id || at.x < r.x || at.y < r.y || at.x > r.x + r.w || at.y > r.y + r.h) continue;
-      const px = (at.x - r.x) / r.w, py = (at.y - r.y) / r.h;
-      const [side] = ([['left', px], ['right', 1 - px], ['above', py], ['below', 1 - py]] as [Side, number][]).sort((a, b) => a[1] - b[1])[0];
-      goal = { id: other, side };
-      const half = side === 'left' || side === 'right' ? { ...r, w: r.w / 2 } : { ...r, h: r.h / 2 };
-      if (side === 'right') half.x += r.w / 2;
-      if (side === 'below') half.y += r.h / 2;
-      Object.assign(mark.style, percent(half));
-      sheet.append(mark);
+  if (label.root.kind !== 'split') return;
+  const name = KIND[findBlock(label.root, id)!.kind];
+  const zone = el('div', { className: 'drop' }, el('span', {}, `${name} goes here`));
+  const result = el('div', { className: 'result' });
+  let goal: { id: string; side: Side } | null = null, moving = false;
+
+  const aim = (next: typeof goal) => {
+    if (next?.id === goal?.id && next?.side === goal?.side) return;
+    goal = next;
+    sheet.querySelector('.block.target')?.classList.remove('target');
+    zone.remove();
+    result.replaceChildren(el('span', {}, 'Drop it on a side of another block'));
+    if (!goal) return;
+    sheet.querySelector(`.block[data-id="${goal.id}"]`)!.classList.add('target');
+    const r = drawing!.boxes.get(goal.id)!;
+    const half = goal.side === 'left' || goal.side === 'right' ? { ...r, w: r.w / 2 } : { ...r, h: r.h / 2 };
+    if (goal.side === 'right') half.x += r.w / 2;
+    if (goal.side === 'below') half.y += r.h / 2;
+    Object.assign(zone.style, percent(half));
+    sheet.append(zone);
+    result.replaceChildren(el('span', {}, 'Result'), drawLabel(withRoot(moveBlock(label.root, id, goal.id, goal.side))).canvas);
+  };
+  const tidy = () => {
+    moving = false;
+    aim(null);
+    result.remove();
+    document.body.classList.remove('moving');
+    removeEventListener('keydown', cancel, true);
+  };
+  const cancel = (e: KeyboardEvent) => { if (e.key === 'Escape') { tidy(); stop(); } };
+
+  const stop = follow((at, e) => {
+    if (!moving) {
+      if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 6) return;
+      moving = true;
+      document.body.classList.add('moving');
+      goal = { id: '', side: 'left' }; // so that the first aim() always draws
+      aim(null);
+      bench.append(result);
+      addEventListener('keydown', cancel, true);
     }
-  }, () => {
-    mark.remove();
-    if (goal) change(withRoot(moveBlock(label.root, id, goal.id, goal.side)));
+    const over = [...drawing!.boxes].find(([, r]) => at.x >= r.x && at.y >= r.y && at.x <= r.x + r.w && at.y <= r.y + r.h);
+    if (!over || over[0] === id) return aim(null);
+    const [other, r] = over, px = (at.x - r.x) / r.w, py = (at.y - r.y) / r.h;
+    const [side] = ([['left', px], ['right', 1 - px], ['above', py], ['below', 1 - py]] as [Side, number][]).sort((a, b) => a[1] - b[1])[0];
+    aim({ id: other, side });
+  }, cancelled => {
+    const drop = moving && !cancelled ? goal : null;
+    tidy();
+    if (drop) change(withRoot(moveBlock(label.root, id, drop.id, drop.side)));
   });
 }
 
