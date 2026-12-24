@@ -103,15 +103,17 @@ export function browserBackend(): Backend {
     },
     image: async id => await get<Blob>(`image ${id}`) ?? null,
     printer: () => printer.state(),
-    print: (roll, image, copies) => printer.print(roll, image, copies),
+    print: (roll, image, copies, id) => printer.print(roll, image, copies, id),
     connect: usb && (async () => {
       let device;
       try { device = await usb.requestDevice({ filters: [{ vendorId: BROTHER }] }); }
-      catch (e) { if ((e as Error).name !== 'NotFoundError') throw e; return; } // nothing picked
+      catch (e) { if ((e as Error).name !== 'NotFoundError') throw e; return false; } // nothing picked
       if (!modelOf(device)) throw new Error(`Tacky cannot print on ${device.productName || 'this printer'}.`);
       picked = device;
       key = keyOf(device);
       try { localStorage.setItem('printer', key); } catch {}
+      printer.forget();
+      return true;
     }),
   };
 }

@@ -52,6 +52,7 @@ Node runs the TypeScript directly (type stripping), so only erasable syntax: no 
 - `src/server/handler.ts` is one function from `Request` to `Response`. The web server and the Electron `app://` protocol share it.
 - `src/web/backend.ts` is the only door from the page to storage and printing. `serverBackend()` calls the Node back end; `browserBackend()` in `browser.ts` uses IndexedDB and WebUSB. `build.mjs` builds the page twice and picks one with the `STANDALONE` constant: `dist/web` and `dist/site`.
 - `src/shared/printer.ts` holds the print logic. A connection is a `Link`: `src/server/links.ts` for Node (USB, network), `browser.ts` for WebUSB. Both USB versions go through `openUsb()` in `printer.ts` and differ only in how they transfer bytes.
+- **Which printer** (`choices()` in `links.ts`): the settings `LABEL_PRINTER` and `LABEL_PRINTER_MODEL`, or else what was chosen on the "Connect printer" screen (`connect.ts`), kept in `printer.json`. Without a back end only WebUSB. **Without `LABEL_PRINTER` a test copy finds the real printer**: always set it, or put a pretend address in `printer.json` first.
 - With a back end, each browser has a permanent 32-hex ID in localStorage, sent as the header `x-label-maker`. Its label and undo history live under that ID. The header also stops other websites from printing, because they cannot send it without permission.
 
 - `src/web/pdf.ts` writes the PDF by hand from the canvas; `src/web/backup.ts` is export and import, and works with either back end.

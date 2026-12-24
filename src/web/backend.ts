@@ -1,7 +1,7 @@
 // Where labels are kept and how they are printed. The page works with either
 // of two: the app's server, or the browser alone.
 import type { Label } from '../shared/label.ts';
-import type { PrinterState, PrintResult } from '../shared/printer.ts';
+import type { PrinterChoice, PrinterState, PrintResult } from '../shared/printer.ts';
 import type { Bitmap } from '../shared/raster.ts';
 
 /** `past` and `future` are the labels undo and redo go through, nearest last.
@@ -18,9 +18,12 @@ export type Backend = {
   addImage(png: Blob): Promise<string>;
   image(id: string): Promise<Blob | null>; // null: there is no such picture
   printer(): Promise<PrinterState>;
-  print(roll: string, image: Bitmap, copies: number): Promise<PrintResult>;
+  print(roll: string, image: Bitmap, copies: number, id?: string): Promise<PrintResult>;
+  /** Back end only: whether to use USB or a printer on the network. */
+  choice?: () => Promise<PrinterChoice>;
+  choose?: (c: PrinterChoice) => Promise<PrinterChoice>;
   /** Browser only: asks the person to pick a printer. Missing if it cannot print. */
-  connect?: () => Promise<void>;
+  connect?: () => Promise<boolean>; // false: nothing was picked
 };
 
 /** This browser's (or app's) permanent ID. Its label and undo steps are kept
@@ -59,7 +62,9 @@ export function serverBackend(): Backend {
       return res.blob();
     },
     printer: () => call('GET', '/printer'),
-    print: (roll, { width, height, bits }, copies) => call('POST', '/print', { roll, width, height, bits: toBase64(bits), copies }),
+    choice: () => call('GET', '/printer/choice'),
+    choose: c => call('PUT', '/printer/choice', c),
+    print: (roll, { width, height, bits }, copies, id) => call('POST', '/print', { roll, width, height, bits: toBase64(bits), copies, id }),
   };
 }
 

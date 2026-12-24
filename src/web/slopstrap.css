@@ -78,7 +78,8 @@
   .tile[aria-pressed=true] { border-color: transparent; box-shadow: 0 0 26px #a855f766; background: linear-gradient(#151c33, #151c33) padding-box, linear-gradient(135deg, #6366f1, #a855f7, #06b6d4) border-box; }
   .tile .thumb { border-radius: 8px; }
   .saved .remove { border-radius: 50%; }
-  .gone { border-radius: 14px; }
+  .gone, .way { border-radius: 14px; }
+  #printer:hover { box-shadow: none; }
 }
 
 @media (max-width: 800px) {

@@ -2,11 +2,13 @@
 //   editors/        per browser or app: the label being edited and its undo steps
 //   templates.json  saved labels by name
 //   images/         uploaded pictures, named by their content
+//   printer.json    the network printer that was chosen, if any
 import { createHash } from 'node:crypto';
 import { renameSync, rmdirSync, statSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { type Label, withTemplate } from '../shared/label.ts';
+import type { PrinterChoice } from '../shared/printer.ts';
 import type { State } from '../web/backend.ts';
 
 export class Store {
@@ -73,6 +75,9 @@ export class Store {
       await this.save('templates.json', next, () => { if (lost()) throw new Error('Another copy of Tacky changed the saved labels. Try again.'); });
     } finally { if (!lost()) rmdirSync(lock); }
   }
+
+  printer = () => this.load<PrinterChoice>('printer.json', { address: '', model: 'QL-820NWB' });
+  setPrinter = (c: PrinterChoice) => this.save('printer.json', JSON.stringify(c));
 
   async addImage(png: Uint8Array) {
     const id = `${createHash('sha256').update(png).digest('hex').slice(0, 20)}.png`;

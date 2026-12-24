@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -200,6 +200,7 @@ const helpers = `
   window.button = (text, where = document) => [...where.querySelectorAll('button')].find(b => b.textContent === text);
   window.type = (selector, text) => { const f = document.querySelector(selector); f.value = text; f.dispatchEvent(new Event('input', { bubbles: true })); };
   window.give = (id, file) => { const t = new DataTransfer(); t.items.add(file); const f = document.getElementById(id); f.files = t.files; f.dispatchEvent(new Event('change')); };
+  window.connect = () => { button('Connect printer').click(); button('Choose a USB printer').click(); };
   window.saved = [];
   const click = HTMLInputElement.prototype.click;
   HTMLInputElement.prototype.click = function () { if (this.type !== 'file') click.call(this); }; // no real file windows
@@ -334,16 +335,19 @@ app.whenReady().then(async () => {
       const shown = [...document.querySelectorAll('header > *, #bar > *, #keys > *')].filter(e => e.offsetWidth);
       return { header: box(document.querySelector('header')).height < 70, bottom: Math.round(box(bar).bottom) === innerHeight, low: box(bar).height < 80,
         inside: shown.every(e => box(e).left >= 0 && box(e).right <= innerWidth) && document.documentElement.scrollWidth <= innerWidth,
-        buttons: [...bar.querySelectorAll('button')].filter(b => b.offsetWidth).map(b => b.textContent) };`),
+        buttons: [...bar.querySelectorAll('button')].filter(b => b.offsetWidth && b.id !== 'printer').map(b => b.textContent) };`),
     { header: true, bottom: true, low: true, inside: true, buttons: wanted }, state);
   };
   await phone('before connecting', ['Connect printer', 'Save PDF']);
   // A printer that another program holds: the reason gets a row of its own, and nothing hides the end of the page.
   assert.deepEqual(await run(`
     window.usbFault = true;
-    button('Connect printer').click();
+    connect();
     const printer = document.getElementById('printer'), box = e => e.getBoundingClientRect();
     await wait(() => /Another program/.test(printer.textContent), 'the fault');
+    const dialog = document.getElementById('picker');
+    await wait(() => dialog.open && /Another program/.test(dialog.querySelector('.way').textContent), 'the reason on the screen itself');
+    dialog.close();
     document.getElementById('message').textContent = 'A message that stays';
     await new Promise(r => setTimeout(r, 200));
     scrollTo(0, 99999);
@@ -363,11 +367,21 @@ app.whenReady().then(async () => {
   await run(`
     const says = document.getElementById('printer');
     window.usbCover = true;
-    button('Connect printer').click();
+    connect();
     await wait(() => says.textContent === 'QL-570: The printer cover is open.' && says.classList.contains('bad'), 'the open cover');
+    const screen = document.getElementById('picker'), way = () => screen.querySelector('.way').textContent;
+    await wait(() => screen.open && /cover is open/.test(way()), 'the open cover on the screen');
     window.usbCover = false;
     document.dispatchEvent(new Event('visibilitychange'));
     await wait(() => says.textContent === 'QL-570 ready' && !says.classList.contains('bad'), 'the closed cover');
+    await wait(() => /QL-570 is connected/.test(way()) && !/cover/.test(way()), 'the closed cover on the screen');
+    // Closing the browser's own list without a choice is not a connection.
+    window.usbCancel = true;
+    button('Choose a USB printer').click();
+    await new Promise(r => setTimeout(r, 300));
+    if (!screen.open || /is connected/.test(document.getElementById('message').textContent)) throw new Error('says it is connected without a choice');
+    window.usbCancel = false;
+    screen.close();
     // The printer that was picked stays the one, whatever else the browser knows.
     window.usbOther = window.usbGone = true;
     document.dispatchEvent(new Event('visibilitychange'));
@@ -379,7 +393,7 @@ app.whenReady().then(async () => {
     makeTwins();
     look();
     await wait(() => !document.getElementById('connect').hidden, 'cannot tell which');
-    button('Connect printer').click();
+    connect();
     await wait(() => says.textContent === 'QL-570 ready', 'the second one');
     usbTwins.reverse();
     look();
@@ -389,12 +403,12 @@ app.whenReady().then(async () => {
     look();
     await wait(() => !document.getElementById('connect').hidden, 'the other one is not the one');
     delete window.usbTwins;
-    button('Connect printer').click();
+    connect();
     await wait(() => says.textContent === 'QL-570 ready' && document.getElementById('connect').hidden, 'back to the first');`);
 
   // Printing: every dot on the screen reaches the printer, once per copy.
   const print = await run(`
-    if (!document.getElementById('connect').hidden) throw new Error('still offers to connect');
+    if (!document.getElementById('connect').hidden || document.getElementById('picker').open) throw new Error('still offers to connect');
     sent.length = 0;
     document.getElementById('copies').value = 2;
     button('Print').click();
@@ -469,10 +483,16 @@ app.whenReady().then(async () => {
   assert.ok(back);
 
   let job = [];
-  const networkPrinter = net.createServer(s => s.on('data', d => job.push(...d)).on('end', () => s.end())).listen(0, '127.0.0.1');
-  await new Promise(r => networkPrinter.once('listening', r));
+  // A pretend network printer, on one of the ports that may be chosen in the app.
+  let lan;
+  for (let port = 9100; !lan && port < 9110; port++) await new Promise(r => {
+    const printer = net.createServer(s => s.on('data', d => job.push(...d)).on('end', () => s.end())).listen(port, '127.0.0.1');
+    printer.once('listening', () => { lan = `127.0.0.1:${port}`; r(); }).once('error', r);
+  });
+  assert.ok(lan, 'a free port from 9100 to 9109');
+  writeFileSync(path.join(data, 'printer.json'), JSON.stringify({ address: lan, model: 'QL-570' }));
   server = spawn('node', ['dist/main.mjs'], { stdio: ['ignore', 'pipe', 'inherit'], env: {
-    ...process.env, HOST: '127.0.0.1', LABEL_DATA: data, LABEL_PRINTER_MODEL: 'QL-570', LABEL_PRINTER: `tcp://127.0.0.1:${networkPrinter.address().port}`,
+    ...process.env, HOST: '127.0.0.1', LABEL_DATA: data, LABEL_PRINTER: '',
   } });
   // Only the address that our own server says it has.
   serverUrl = await new Promise((ok, no) => {
@@ -493,9 +513,26 @@ app.whenReady().then(async () => {
   await open('', serverUrl);
   const viaServer = await run(`
     await wait(() => blocks() === 2 && dots() === ${made}, 'the label after a reload');
+    // First of all: without this it could be the real printer on this computer.
+    await wait(() => document.getElementById('printer').textContent === 'QL-570 at ${lan}', 'the printer that was chosen, and not more than it says');
     button('Print').click();
     await wait(() => document.getElementById('message').textContent === 'Sent 1 label to the printer.', 'sent');
-    if (document.getElementById('printer').textContent !== 'QL-570 on the network') throw new Error('knows more than a network printer says');
+    // Another network printer, from the screen for it.
+    const dialog = document.getElementById('picker');
+    document.getElementById('printer').click();
+    const network = await wait(() => [...dialog.querySelectorAll('.way')].find(w => w.querySelector('form')), 'the form');
+    if (network.ariaCurrent !== 'true' || dialog.querySelector('input').value !== '${lan}') throw new Error('does not show what is used');
+    const use = address => { dialog.querySelector('input').value = address; dialog.querySelector('select').value = 'QL-820NWB'; button('Use this printer').click(); };
+    use('127.0.0.1:9');
+    await wait(() => /do not use that port/.test(dialog.querySelector('[role=alert]').textContent), 'refuses other ports');
+    use('${lan}');
+    await wait(() => !dialog.open && document.getElementById('message').textContent === 'QL-820NWB is connected.', 'the other model');
+    // Somebody else chooses the first one again: this page must say so.
+    await fetch('/printer/choice', { method: 'PUT', headers: { 'x-label-maker': 'a'.repeat(32) }, body: JSON.stringify({ address: '${lan}', model: 'QL-570' }) });
+    button('Print').click();
+    await wait(() => /printer changed/.test(document.getElementById('message').textContent), 'does not print on another one');
+    look();
+    await wait(() => document.getElementById('printer').textContent === 'QL-570 at ${lan}', 'shows the other one');
     button('Export').click();
     return { file: await bytes(await wait(() => saved[0], 'a backup')), shown: picture() };`);
   same(printed(job), viaServer.shown, 'the network printer gets the dots on the screen');
@@ -527,7 +564,8 @@ app.whenReady().then(async () => {
   const before = await run(`if (document.documentElement.dataset.theme !== 'slopstrap') throw new Error('the default theme'); localStorage.setItem('theme', 'standard'); return dots();`);
   await open('?no-usb');
   assert.deepEqual(await run(`return [document.documentElement.dataset.theme, dots(), document.getElementById('print').hidden, document.getElementById('printer').textContent];`),
-    ['standard', before, true, 'To print from here, use Chrome or Edge']);
+    ['standard', before, true, '']);
+  assert.match(await run(`document.getElementById('connect').click(); return document.getElementById('picker').textContent;`), /cannot use USB printers.*Chrome or Edge.*cannot reach a network printer/s);
   console.log('The version without a back end works, and backups move both ways.');
   finish(0);
 }).catch(e => { console.log(e); finish(1); });

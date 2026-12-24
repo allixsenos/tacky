@@ -34,6 +34,6 @@ window.makeTwins = () => { window.usbTwins = twins; }; // two QL-570s without a 
 Object.defineProperty(navigator, 'usb', {
   value: location.search === '?no-usb' ? undefined : {
     getDevices: async () => window.usbTwins ?? [window.usbOther && other, picked && !window.usbGone && device].filter(Boolean),
-    requestDevice: async () => { if (window.usbTwins) return twin; picked = true; return device; },
+    requestDevice: async () => { if (window.usbCancel) throw new DOMException('No device selected.', 'NotFoundError'); if (window.usbTwins) return twin; picked = true; return device; },
   },
 });

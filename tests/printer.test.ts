@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
 import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
-import { openNetwork } from '../src/server/links.ts';
+import { choices, openNetwork } from '../src/server/links.ts';
+import { Store } from '../src/server/store.ts';
 import { type Found, openUsb, Printer } from '../src/shared/printer.ts';
 import { MODELS } from '../src/shared/raster.ts';
 
@@ -32,10 +36,10 @@ test('prints nothing before the printer has said which roll it has', async () =>
 
 test('shows what is wrong with the printer, and notices when it is solved', async () => {
   const { printer } = pretend([packet({ 9: 0x10 }), null, packet()]);
-  assert.deepEqual(await printer.state(), { connected: true, model: 'QL-570', roll: '62x29', fault: 'The printer cover is open.' });
+  assert.deepEqual(await printer.state(), { connected: true, model: 'QL-570', id: 'usb one', roll: '62x29', fault: 'The printer cover is open.' });
   assert.match((await printer.state()).fault!, /does not answer/);
-  assert.deepEqual(await printer.state(), { connected: true, model: 'QL-570', roll: '62x29' });
-  assert.deepEqual(await printer.state(), { connected: true, model: 'QL-570', roll: '62x29' }, 'does not ask again');
+  assert.deepEqual(await printer.state(), { connected: true, model: 'QL-570', id: 'usb one', roll: '62x29' });
+  assert.deepEqual(await printer.state(), { connected: true, model: 'QL-570', id: 'usb one', roll: '62x29' }, 'does not ask again');
 });
 
 test('a failed print is looked into', async () => {
@@ -63,4 +67,61 @@ test('a network printer that takes no more data does not hold up the next job', 
   const link = await openNetwork('127.0.0.1', (server.address() as net.AddressInfo).port, 300);
   await assert.rejects((async () => { for (;;) await link.write(new Uint8Array(4 << 20)); })(), /stopped taking data/);
   await link.close();
+});
+
+test('remembers the network printer that was chosen, if something answers there', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'tacky-choice-'));
+  // One port where something answers, and one of which we know that nothing does.
+  const servers: net.Server[] = [], ports: number[] = [];
+  for (let port = 9100; ports.length < 2 && port < 9110; port++) await new Promise<void>(r => {
+    const s = net.createServer(c => c.end()).listen(port, '127.0.0.1');
+    s.once('listening', () => { servers.push(s); ports.push(port); r(); }).once('error', () => r());
+  });
+  t.after(() => { servers[0]?.close(); return rm(dir, { recursive: true }); });
+  assert.equal(ports.length, 2, 'two free ports from 9100 to 9109');
+  await new Promise(r => servers[1].close(r));
+  const usb = { address: '', model: 'QL-820NWB' }, mine = { address: `127.0.0.1:${ports[0]}`, model: 'QL-810W' };
+
+  const choice = choices(new Store(dir));
+  assert.deepEqual(await choice.get(), usb);
+  for (const [address, why] of [['127.0.0.1:22', /do not use that port/], ['127.0.0.1:80/x', /not an address/], ['user@host', /not an address/], ['no such printer', /not an address/], ['tcp://', /not an address/], ['  ', /not an address/], ['8.8.8.8', /not in your own network/], ['[2001:4860:4860::8888]', /not in your own network/], [`localhost:${ports[1]}`, /Nothing answers/], [`127.0.0.1:${ports[1]}`, /Nothing answers/]] as const)
+    await assert.rejects(choice.set({ ...mine, address }), why, address);
+  await assert.rejects(choice.set({ ...mine, model: 'QL-1' }), /Unknown printer model/);
+  assert.deepEqual(await choice.get(), usb, 'nothing wrong is remembered');
+
+  await choice.set({ ...mine, address: ` tcp://${mine.address}/ ` });
+  assert.deepEqual(await choices(new Store(dir)).get(), mine, 'also after a restart');
+  const found = await choice.find();
+  assert.deepEqual([found?.model.name, found?.answers], ['QL-810W', false]);
+  await choice.set({ ...mine, address: `localhost:${ports[0]}` });
+  await Promise.all([choice.set({ ...mine, model: 'QL-720NW' }), choice.set(usb)]);
+  assert.deepEqual(await choice.get(), usb, 'the last choice stays, also if an earlier one takes longer');
+
+  const fixed = choices(new Store(dir), `tcp://${mine.address}`, 'QL-720NW');
+  assert.deepEqual(await fixed.get(), { ...mine, model: 'QL-720NW', fixed: true });
+  await assert.rejects(fixed.set(usb), /LABEL_PRINTER/);
+  assert.equal((await choices(new Store(dir), 'usb').get()).fixed, true);
+  assert.throws(() => choices(new Store(dir), 'tcp://192.168.1.50', 'QL-1'), /Unknown printer model/);
+  assert.throws(() => choices(new Store(dir), 'tcp://'), /not an address/, 'and does not take USB instead');
+});
+
+test('prints only on the printer that was shown, and knows nothing about the next one', async () => {
+  const { printer: first, sent } = pretend([packet()]);
+  assert.equal((await first.state()).roll, '62x29');
+  const found: Found = { key: 'QL-810W 192.168.1.50', model: MODELS.find(m => m.name === 'QL-810W')!, answers: false, at: '192.168.1.50', open: async () => ({ write: async d => { sent.push(d); }, read: null, close: async () => {} }) };
+  let now: Found = found;
+  const usb: Found = { key: 'one', model: QL570, answers: true, open: async () => ({ write: async () => {}, read: async () => packet(), close: async () => {} }) };
+  const printer = new Printer(async () => now);
+  now = usb;
+  assert.deepEqual(await printer.state(), { connected: true, model: 'QL-570', id: 'usb one', roll: '62x29' });
+  now = found;
+  assert.deepEqual(await printer.state(), { connected: true, model: 'QL-810W', id: 'QL-810W 192.168.1.50', roll: undefined, silent: true, at: '192.168.1.50' }, 'not the roll of the one before');
+  const before = labels(sent);
+  await assert.rejects(printer.print('62x29', image, 1, 'usb one'), /printer changed/);
+  now = { ...usb, key: 'two' };
+  await assert.rejects(printer.print('62x29', image, 1, 'usb one'), /printer changed/, 'also from one USB printer to another');
+  now = found;
+  assert.equal(labels(sent), before);
+  await printer.print('62x29', image, 1, 'QL-810W 192.168.1.50');
+  assert.equal(labels(sent), before + 1);
 });

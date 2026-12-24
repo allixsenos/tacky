@@ -9,10 +9,13 @@ export type Link = {
   close(): Promise<void>;
 };
 /** A printer that is there but not opened yet. `key` changes when it is another one. */
-export type Found = { key: string; model: Model; answers: boolean; open(): Promise<Link> };
+export type Found = { key: string; model: Model; answers: boolean; at?: string; open(): Promise<Link> };
 
-/** `silent`: a printer that takes labels but never says how it is. */
-export type PrinterState = { connected: boolean; model?: string; roll?: string; fault?: string; silent?: boolean };
+/** `silent`: a printer that takes labels but never says how it is. `id`: which
+ *  printer, or just "usb" while there is none. A label is only printed on the one that was shown. */
+export type PrinterState = { connected: boolean; model?: string; roll?: string; fault?: string; silent?: boolean; id?: string; at?: string };
+/** What was chosen on the "Connect printer" screen. No address: USB. `fixed`: with settings, so not there. */
+export type PrinterChoice = { address: string; model: string; fixed?: boolean };
 export type PrintResult = { printed: number; confirmed: boolean };
 
 export const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -81,6 +84,11 @@ export class Printer {
   }
 
   /** Throws what is wrong with the printer, also when it does not say anything. */
+  /** Another one was picked, which can look just the same. */
+  forget() { this.seen = ''; }
+
+  private idOf = (found: Found) => found.answers ? `usb ${found.key}` : found.key;
+
   private async ask(model: Model, link: Link): Promise<Status> {
     await link.write(Uint8Array.from([...reset(model), ...ASK_STATUS]));
     const packet = await link.read!(1500), status = packet && parseStatus(packet);
@@ -93,27 +101,29 @@ export class Printer {
   state(): Promise<PrinterState> {
     return this.alone(async () => {
       const found = await this.find();
-      if (!found) { this.seen = ''; this.roll = undefined; return { connected: false }; }
-      const model = found.model.name;
+      if (!found) { this.seen = ''; this.roll = undefined; return { connected: false, id: 'usb' }; }
+      const model = found.model.name, id = this.idOf(found);
+      if (!found.answers) { this.seen = ''; this.roll = undefined; } // what a USB printer said before is not about this one
       if (found.answers && found.key !== this.seen) {
         this.roll = undefined;
         this.seen = '';
         let link;
-        try { link = await found.open(); } catch (e) { return { connected: false, model, fault: message(e) }; }
+        try { link = await found.open(); } catch (e) { return { connected: false, model, id, fault: message(e) }; }
         // With a fault it is asked again the next time, to see when that is solved.
         try { await this.ask(found.model, link); this.seen = found.key; }
-        catch (e) { return { connected: true, model, roll: this.roll, fault: message(e) }; }
+        catch (e) { return { connected: true, model, id, roll: this.roll, fault: message(e) }; }
         finally { await link.close().catch(() => {}); }
       }
-      return { connected: true, model, roll: this.roll, ...(!found.answers && { silent: true }) };
+      return { connected: true, model, id, roll: this.roll, ...(!found.answers && { silent: true, at: found.at }) };
     });
   }
 
   /** Prints copies one at a time and waits for each, so one never runs into the next. */
-  print(rollId: string, image: Bitmap, copies: number): Promise<PrintResult> {
+  print(rollId: string, image: Bitmap, copies: number, id?: string): Promise<PrintResult> {
     return this.alone(async () => {
       const found = await this.find();
       if (!found) throw new Error('No printer found. Check that it is on and connected.');
+      if (id && id !== this.idOf(found)) throw new Error('The printer changed in the meantime. Look which one it is, and print again.');
       const data = encodeLabel(found.model, rollId, image);
       const link = await found.open();
       try {

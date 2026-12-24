@@ -2,7 +2,7 @@
 //   PORT, HOST        where to listen (default 5055, this computer only)
 //   LABEL_HOSTS       names to answer to, if the app has a domain name of its own
 //   LABEL_DATA        folder for labels, templates and images
-//   LABEL_PRINTER     "usb" or "tcp://address"
+//   LABEL_PRINTER     "usb" or "tcp://address"; without it, people choose in the app
 //   LABEL_PRINTER_MODEL  needed for tcp, for example QL-820NWB
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -11,12 +11,13 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { createHandler, knownHost } from './handler.ts';
 import { message, Printer } from '../shared/printer.ts';
-import { finder } from './links.ts';
+import { choices } from './links.ts';
 import { Store } from './store.ts';
 
 const { PORT = '5055', HOST = '127.0.0.1', LABEL_PRINTER, LABEL_PRINTER_MODEL, LABEL_HOSTS } = process.env;
 const data = process.env.LABEL_DATA || path.join(os.homedir(), '.local/share/label-maker');
-const handle = createHandler(path.join(import.meta.dirname, 'web'), new Store(data), new Printer(finder(LABEL_PRINTER, LABEL_PRINTER_MODEL)));
+const store = new Store(data), choice = choices(store, LABEL_PRINTER, LABEL_PRINTER_MODEL);
+const handle = createHandler(path.join(import.meta.dirname, 'web'), store, new Printer(choice.find), choice);
 
 const server = http.createServer(async (req, res) => {
   try {

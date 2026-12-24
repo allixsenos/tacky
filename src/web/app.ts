@@ -8,6 +8,7 @@ import { type Backend, serverBackend, type State, type Templates } from './backe
 import { exportAll, freeName, importAll } from './backup.ts';
 import { browserBackend } from './browser.ts';
 import { type Drawing, drawLabel, imagesFrom, prepare, type Rect, toBits } from './draw.ts';
+import { showConnect, updateConnect } from './connect.ts';
 import { el } from './el.ts';
 import { canReadLocalFonts, type Font, localFonts, suggestedFonts } from './fonts.ts';
 import { toPdf } from './pdf.ts';
@@ -753,35 +754,37 @@ $('length').onblur = () => { $<HTMLInputElement>('length').value = String(label.
 $('turn').onclick = () => change({ ...label, turned: !label.turned });
 
 const canPrint = !STANDALONE || !!backend.connect;
-// No browser on an iPhone or iPad can reach a USB printer. An iPad says it is a Mac.
-const onIphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
 printButton.hidden = $('copies-field').hidden = !canPrint;
 $('pdf').classList.toggle('primary', !canPrint);
-$('connect').onclick = async () => {
-  try { await backend.connect!(); } catch (e) { complain(e); }
-  checkPrinter();
+$('connect').onclick = $('printer').onclick = () => {
+  if (printing) say('Wait until the label is printed.');
+  else showConnect(backend, async () => { await checkPrinter(true); return printer; }, say);
 };
 
 function showPrinter() {
-  $('connect').hidden = !backend.connect || printer.connected;
-  if (!canPrint) {
-    $('printer').textContent = onIphone ? 'Printing needs a computer' : isSecureContext ? 'To print from here, use Chrome or Edge' : 'To print from here, open this page over https';
-    return;
-  }
+  $('connect').hidden = printer.connected;
   const line = $('printer'), roll = printer.roll && printer.roll !== label.roll ? getRoll(printer.roll) : null;
   line.classList.toggle('real', !printer.silent); // a printer's real state, not advice or a guess
   line.classList.toggle('bad', !printer.connected || !!printer.fault);
-  line.textContent = printer.fault ? `${printer.model}: ${printer.fault}` : !printer.connected ? backend.connect ? '' : 'No printer found' : roll ? `${printer.model} has ${roll.name}` : `${printer.model} ${printer.silent ? 'on the network' : 'ready'}`;
+  line.textContent = printer.fault ? `${printer.model}: ${printer.fault}` : !printer.connected ? STANDALONE ? '' : 'No printer found' : roll ? `${printer.model} has ${roll.name}` : `${printer.model} ${printer.silent ? `at ${printer.at}` : 'ready'}`;
 }
-async function checkPrinter() {
-  if (document.hidden || printing) return;
+async function checkPrinter(now = false) {
+  if (document.hidden && !now || printing) return;
+  const before = printer;
   try { printer = await backend.printer(); } catch { printer = { connected: false }; }
+  if (before.connected && printer.connected && before.id !== printer.id && !messageLine.classList.contains('bad')) say(`The printer is now ${printer.model}${printer.at ? ` at ${printer.at}` : ''}.`);
   showPrinter();
+  updateConnect(printer);
 }
 setInterval(checkPrinter, 5000);
-document.addEventListener('visibilitychange', checkPrinter);
+document.addEventListener('visibilitychange', () => checkPrinter());
 
 printButton.onclick = async () => {
+  if (!STANDALONE && !printer.id) { // never print on one that was not shown
+    await checkPrinter(true);
+    return say(printer.id ? 'Tacky just found the printer. Look if it is the right one, and print again.' : 'No printer found. Check that it is on and connected.', !printer.id);
+  }
+  const { id } = printer;
   await redraw();
   if (!drawing || drawing.problems.length) return;
   printing = true;
@@ -791,7 +794,7 @@ printButton.onclick = async () => {
   try {
     const { width, height, bits } = toBits(label, drawing.canvas);
     const count = Math.min(100, Math.max(1, Math.floor(Number(copies.value)) || 1));
-    const done = await backend.print(label.roll, { width, height, bits }, count);
+    const done = await backend.print(label.roll, { width, height, bits }, count, id);
     const what = done.printed === 1 ? '1 label' : `${done.printed} labels`;
     say(done.confirmed ? `Printed ${what}.` : `Sent ${what} to the printer.`);
     printed = done.printed;

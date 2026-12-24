@@ -14,7 +14,7 @@ app.whenReady().then(async () => {
   console.log(await window.webContents.executeJavaScript(`(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms)), text = id => document.getElementById(id).textContent;
     await wait(1500);
-    if (!text('printer')) { document.getElementById('connect').click(); await wait(4000); }
+    if (!text('printer')) { document.getElementById('connect').click(); await wait(300); [...document.querySelectorAll('button')].find(b => b.textContent === 'Choose a USB printer').click(); await wait(4000); }
     return text('printer') || text('message') || 'No printer';
   })()`, true));
   app.exit(0);

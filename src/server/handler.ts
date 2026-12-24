@@ -6,6 +6,7 @@ import path from 'node:path';
 import { MAX_NAME, NameTaken } from '../shared/label.ts';
 import { message, type Printer } from '../shared/printer.ts';
 import type { Font } from '../web/fonts.ts';
+import type { choices } from './links.ts';
 import type { Store } from './store.ts';
 
 const TYPES: Record<string, string> = {
@@ -27,8 +28,8 @@ export function knownHost(host = '', more = '') {
   return /^[\w-]*$/.test(name) || /^[\w.-]+\.(localhost|local|lan|internal|home\.arpa)$/.test(name) || more.toLowerCase().split(',').some(n => n.trim() === name);
 }
 
-/** `listFonts`: the fonts on this computer, where the app may ask for them. */
-export function createHandler(webDir: string, store: Store, printer: Printer, listFonts?: () => Promise<Font[]>) {
+/** `choice`: which printer to use. `listFonts`: the fonts on this computer, where the app may ask for them. */
+export function createHandler(webDir: string, store: Store, printer: Printer, choice?: Pick<ReturnType<typeof choices>, 'get' | 'set'>, listFonts?: () => Promise<Font[]>) {
   return async (req: Request): Promise<Response> => {
     const { pathname } = new URL(req.url);
     const route = `${req.method} ${pathname}`;
@@ -53,11 +54,18 @@ export function createHandler(webDir: string, store: Store, printer: Printer, li
         case 'POST /images': return json({ id: await store.addImage(new Uint8Array(await req.arrayBuffer())) });
         case 'GET /fonts': return listFonts ? json(await listFonts()) : json({ error: 'Not found' }, 404);
         case 'GET /printer': return json(await printer.state());
+        case 'GET /printer/choice': return choice ? json(await choice.get()) : json({ error: 'Not found' }, 404);
+        case 'PUT /printer/choice': {
+          const wanted = await req.json();
+          try { return json(await choice!.set(wanted)); } catch (e) { return json({ error: message(e) }, 400); }
+        }
         case 'POST /print': {
-          const { roll, width, height, bits, copies } = await req.json();
+          const { roll, width, height, bits, copies, id } = await req.json();
+          // Somebody else can choose another printer, so a page must say which one it showed.
+          if (choice && !id) return json({ error: 'Look which printer is connected, and print again.' }, 409);
           const count = Math.min(100, Math.max(1, Math.floor(Number(copies)) || 1));
           const image = { width, height, bits: new Uint8Array(Buffer.from(bits, 'base64')) };
-          try { return json(await printer.print(roll, image, count)); }
+          try { return json(await printer.print(roll, image, count, id)); }
           catch (e) { return json({ error: message(e) }, 502); }
         }
       }

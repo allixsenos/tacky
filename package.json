@@ -93,6 +93,9 @@
         "dmg"
       ],
       "identity": "-",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Tacky uses your local network to print on a network printer."
+      },
       "hardenedRuntime": false
     }
   },

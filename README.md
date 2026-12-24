@@ -1,85 +1,101 @@
 # Tacky
 
-A label editor for Brother QL label printers. It runs in your browser.
+A label editor for Brother QL printers that runs in your browser.
 
-**Use it now: https://allixsenos.github.io/tacky/**
+**Try it: https://allixsenos.github.io/tacky/**
 
 ![Tacky with a label that has a picture of a bear in a hoodie, the word Tacky and the line Best label maker evar](docs/images/desktop.jpg)
 
-A label starts as one text block. Select a block, then use its **+** buttons to put text, a QR code or a picture on any side. Drag the line between two blocks to change their size, or select it with Tab and use the arrow keys. Drag a block onto another block to move it. Each option that changes the look opens a picker, and the picker shows your label with each choice.
+You start with one block of text. Hit **+** on any side of it to add more text, a QR code or a picture, then drag things around until it looks right. The line between two blocks resizes them (or Tab to it and use the arrow keys). When you change a font or a frame, you pick from previews of your own label.
 
 <p>
   <img src="docs/images/fonts.jpg" width="74%" alt="The font picker, which shows the same label in each font">
   <img src="docs/images/phone.jpg" width="23%" alt="Tacky on a phone, with Save PDF and Print at the bottom">
 </p>
 
-The preview shows the exact dots that the printer prints. **Save PDF** puts the same dots on a page the size of the label, for any other printer.
+The preview is made of the same dots the printer gets, so what you see is what comes out. If you have some other printer, **Save PDF** puts those dots on a page the size of the label.
 
-There are three ways to run Tacky, from the same code: a web page without a server, a web app in a container, and a Mac app.
+You can use it as a plain web page, run it in a container, or install the Mac app. It's the same code in all three.
+
+## What prints where
+
+| | USB models: QL-500, 550, 560, 570, 600, 700, 800 | Network models: QL-710W, 720NW, 810W, 820NWB |
+|---|---|---|
+| **Web page**, Chrome or Edge on Mac, Android or ChromeOS | USB | USB |
+| **Web page**, Chrome or Edge on Linux | USB, if the system's printer driver lets go of it | USB, same condition |
+| **Web page**, Chrome or Edge on Windows | usually PDF only | usually PDF only |
+| **Web page**, Safari, Firefox, or any browser on iPhone and iPad | PDF only | PDF only |
+| **Mac app** | USB | USB or LAN |
+| **Container** on Linux | USB | USB or LAN |
+| **Container** on a Mac | PDF only | LAN |
+
+**Connect printer** in the app tells you what works where you are. In the Mac app and the container, that's also where you enter the address of a network printer.
+
+So far only the QL-570 over USB has been tested with a real printer.
 
 ## Web page without a server
 
-The link above opens this version. The page keeps your labels, pictures and undo steps in your browser and sends them nowhere. Use **Export** and **Import** to move them to a different browser.
+That's the link above. Your labels, pictures and undo history stay in your browser and aren't sent anywhere. To move them to another browser, use **Export** and **Import**.
 
-Chrome and Edge print directly to a USB printer after you click **Connect printer**. These limits apply:
+In Chrome and Edge, click **Connect printer** and you can print straight to a USB printer. A few things won't work:
 
 - Safari and Firefox can only save PDFs.
-- A web page cannot connect to a network printer.
-- On Windows, and on Linux when the printer driver of the system controls the printer, the browser possibly cannot connect.
+- Web pages can't reach network printers.
+- On Windows, Brother's own driver usually keeps the browser out. On Linux, the system's printer driver can do the same.
 
-To host it yourself, run `npm run build` and copy `dist/site` to a static file host. The page needs https or localhost to print. `npm run site` serves it at http://localhost:5056.
+To host it yourself, run `npm run build` and put `dist/site` on any static file host. Printing needs https or localhost. `npm run site` serves it at http://localhost:5056.
 
 ## Web app in a container
 
-Get [`compose.yaml`](compose.yaml), then run this command in the same folder:
+Grab [`compose.yaml`](compose.yaml) and run this next to it:
 
 ```sh
 docker compose up -d   # http://localhost:5055
 ```
 
-The image is `ghcr.io/allixsenos/tacky`, for Intel and ARM computers. To build it from the source, add `--build`.
+The image is `ghcr.io/allixsenos/tacky` and runs on Intel and ARM. Add `--build` to build it from source instead.
 
-The app keeps labels, saved labels and pictures as plain files in `./data`. They stay there after a restart or a new build. Each browser gets a permanent ID and keeps its own label and undo steps. All browsers share the saved labels and pictures.
+Everything is kept as plain files in `./data`, so it survives restarts and rebuilds. Each browser gets a permanent ID, and its own current label and undo history. Saved labels and pictures are shared between all of them.
 
-**There is no login. Anyone who can connect to the port can print.**
+**There's no login. Anyone who can reach the port can print.**
 
-Tacky answers at IP addresses, at `localhost`, and at names from your own network, such as `raspberrypi` or `nas.local`. It refuses all other names, because a website can use a domain name to reach a computer in your network. If you gave Tacky a domain name, put that name in `LABEL_HOSTS`.
+You can open it by IP address, as `localhost`, or by a name from your own network like `raspberrypi` or `nas.local`. Any other name is refused, because a website could use one to get at a computer on your network. If you've given Tacky a domain name, add it to `LABEL_HOSTS`.
 
-To run it without Docker, use `npm install && npm start`. Then the app listens on this computer only, and keeps its files in `~/.local/share/label-maker`.
+Without Docker, run `npm install && npm start`. That version only listens on your own computer and keeps its files in `~/.local/share/label-maker`.
 
-On a Mac, containers cannot use USB printers. Use `./live.sh` there, and `npm run live` to update it while it runs.
+Containers on a Mac can't use USB printers. Run `./live.sh` there instead, and `npm run live` to update it while it's running.
 
 | Variable | Default | |
 |---|---|---|
 | `PORT`, `HOST` | `5055`, `127.0.0.1` | where to listen |
-| `LABEL_HOSTS` | | your own domain names for the app, such as `labels.example.com`, with commas between them |
+| `LABEL_HOSTS` | | your own domain names for the app, like `labels.example.com`, separated by commas |
 | `LABEL_DATA` | `~/.local/share/label-maker` | where to keep the files |
-| `LABEL_PRINTER` | `usb` | or `tcp://192.168.1.50` for a network printer |
-| `LABEL_PRINTER_MODEL` | `QL-820NWB` | the model, for network printers only |
+| `LABEL_PRINTER` | | `usb` or `tcp://192.168.1.50`, if people shouldn't choose the printer in the app |
+| `LABEL_PRINTER_MODEL` | `QL-820NWB` | the model that goes with a `tcp://` address |
 
 ## Mac app
 
-Download the `.dmg` from the [latest release](https://github.com/allixsenos/tacky/releases/latest). It is for Macs with Apple silicon.
+Get the `.dmg` from the [latest release](https://github.com/allixsenos/tacky/releases/latest). You need a Mac with Apple silicon.
 
-The app does not have an Apple signature yet, so macOS stops the first start. To allow it:
+The app isn't signed yet, so macOS will block it the first time. To get past that:
 
 1. Open the app and close the warning.
-2. Open **System Settings**, then **Privacy & Security**.
+2. Go to **System Settings**, then **Privacy & Security**.
 3. Click **Open Anyway** next to the message about Tacky.
 
-From the source, `npm run desktop` starts the app, and `npm run package:mac` makes a `.dmg` in `release/`.
+From source, `npm run desktop` starts it and `npm run package:mac` puts a `.dmg` in `release/`.
 
 ## Privacy
 
-Tacky counts how people use it, with [Umami](https://umami.is). It does not collect anything that identifies you, or what is on your labels. There is no setting to turn this off. Read the [privacy policy](PRIVACY.md).
+Tacky uses [Umami](https://umami.is) to count how it gets used. It doesn't collect anything that identifies you, and never what's on your labels. The [privacy policy](PRIVACY.md) has the details.
 
 ## Printers
 
-Tacky has commands for the QL-500, 550, 560, 570, 600, 700, 710W, 720NW, 800, 810W and 820NWB. It prints in black only. The tests compare its print data with the output of an independent encoder.
+It should work with the QL-500, 550, 560, 570, 600, 700, 710W, 720NW, 800, 810W and 820NWB, in black only. The tests check its print data against an independent encoder.
 
-We print with a QL-570, also from an Android phone with a USB cable. No other model is tested yet. If you try one, please open an issue and tell us the result.
+I have a QL-570, so that's the only one it has actually printed on, including from an Android phone over USB. If you try another model, please open an issue and tell me how it went.
 
-There is no desktop app for Windows or Linux. If you want to add one, start with `src/server/links.ts`, the only part that connects to the printer. On Windows, USB must go through the Brother driver.
+There's no desktop app for Windows or Linux. If you'd like to add one, start with `src/server/links.ts`, the only part that talks to the printer. On Windows, USB has to go through Brother's driver.
 
 ## Code
 
@@ -88,10 +104,10 @@ There is no desktop app for Windows or Linux. If you want to add one, start with
 - `src/server`: the back end, with storage and the connections to a printer
 - `src/desktop`: the Electron window
 
-`npm test` checks the printer data, the block tree and the back end. `npm run test:render` draws labels in a real browser engine and scans the QR codes. `npm run test:site` uses the app like a person, with pretend printers.
+`npm test` checks the printer data, the block tree and the back end. `npm run test:render` draws labels in a real browser engine and scans the QR codes back. `npm run test:site` clicks through the app the way a person would, with pretend printers.
 
 ## License
 
-[MIT](LICENSE). The bundled fonts have their own open licenses. The build puts all the license texts in `licences.txt`.
+[MIT](LICENSE). The bundled fonts have their own open licenses, and the build collects all the license texts in `licences.txt`.
 
-The look comes from [Slopstrap](https://slopstrap.mikelacher.com) by Mike Lacher (MIT). Tacky is not a Brother product, and Brother does not endorse it.
+The look is borrowed from [Slopstrap](https://slopstrap.mikelacher.com) by Mike Lacher (MIT). Tacky isn't made or endorsed by Brother.

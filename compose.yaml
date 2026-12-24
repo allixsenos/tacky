@@ -8,7 +8,8 @@ services:
     # USB printer. Passing the whole bus lets it be unplugged and plugged back in.
     devices: ["/dev/bus/usb:/dev/bus/usb"]
     device_cgroup_rules: ["c 189:* rmw"]
-    # Network printer instead: remove the two USB lines and set
+    # Network printer only: remove the two USB lines. Enter its address under
+    # "Connect printer" in the app, or fix it here:
     # environment:
     #   LABEL_PRINTER: tcp://192.168.1.50
     #   LABEL_PRINTER_MODEL: QL-820NWB

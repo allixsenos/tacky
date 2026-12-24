@@ -35,7 +35,9 @@ svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColo
 .field > :not(span) { color: var(--ink); }
 .field input { width: 68px; }
 .spacer { flex: 1; }
-#printer { color: var(--quiet); }
+#printer { color: var(--quiet); background: none; border: 0; padding: 4px 0; text-align: left; }
+#printer:empty { display: none; }
+#printer:hover { color: var(--ink); text-decoration: underline; }
 #printer.bad { color: var(--bad); }
 #bar, #keys { display: contents; }
 #turn svg, #roll-short { display: none; }
@@ -106,6 +108,14 @@ dialog::backdrop { background: #0008; }
 .tile .thumb { width: 100%; background: #fff; border: 1px solid #c1c8cc; border-radius: 4px; overflow: hidden; }
 .tile .thumb canvas { display: block; width: 100%; }
 
+dialog:has(.ways) { width: min(760px, 94vw); }
+.ways { grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
+.ways > :not(.way) { grid-column: 1 / -1; }
+.way { display: grid; gap: 12px; align-content: start; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+.way[aria-current] { border-color: var(--mark); }
+.way h3 { margin: 0; font-size: 18px; }
+.way form { display: grid; gap: 10px; }
+.way a { color: var(--mark); }
 #save-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 #saved { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
 #saved:empty { display: none; }
@@ -158,7 +168,7 @@ aside footer button:hover { color: var(--ink); text-decoration: underline; }
     background: var(--panel); border-top: 1px solid var(--line);
   }
   #keys { display: flex; align-items: center; gap: 10px; }
-  #bar button, #copies { height: 44px; white-space: nowrap; }
+  #keys button, #copies { height: 44px; white-space: nowrap; }
   #printer { flex: 1 1 min-content; font-size: 14px; line-height: 1.2; }
   #printer.bad:not(:empty) { flex-basis: 100%; } /* what is wrong needs the room */
   #copies-field { order: 1; }
