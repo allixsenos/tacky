@@ -1,0 +1,54 @@
+# Platform notes
+
+Facts and traps found while building. "Checked" means it was tried here.
+
+## The printer
+
+- Luka's printer: QL-570, USB `04f9:2028`, usually on the Mac, with a DK-11209 roll (62 × 29 mm die-cut; the roll itself just says "209").
+- 300 dpi, 720 pins (90 bytes per line). DK-11209: 696 × 271 printable dots of 732 × 341. The outer 1.5 to 3 mm cannot be printed, so a "whole label" negative keeps a white edge.
+- `src/shared/raster.ts` holds the format, `src/shared/rolls.ts` the sizes. The head reads right to left, starting `inset` pins in.
+- Checked: output matches `brother_ql` byte for byte for 11 models × 12 rolls, except that we ask for the status separately. `tests/raster.test.ts` keeps the hashes; `testing.md` says how to make them again.
+- Newer models (QL-600, 7xxW, 8xx) need an extra "raster mode" command before the reset, and the 800 series a longer reset. Known only from the reference, not tried on those printers.
+- Status is a 32-byte packet starting `80 20`. Bytes 8 and 9 are faults, 10 and 17 the roll's width and length in mm (length 0 is continuous), 18 the kind of message.
+- **An empty read is normal** while the printer thinks. Keep reading until a deadline.
+- A finished label is confirmed when a "printed" message has arrived *and* the printer reports it is ready again.
+- Network printers (port 9100) are treated as write-only: "sent", never "confirmed".
+- Large black areas are hard on the thermal head, and thermal paper fades in sunlight.
+
+## USB from Node
+
+- The `usb` package (3.x) has a WebUSB-shaped API with prebuilt binaries for macOS and arm64 Linux. It needs `allowAllDevices: true`, and its own `nativeTransferIn`/`nativeTransferOut` for timeouts.
+- On Linux the kernel's printer driver holds the port, so it must be detached first.
+- **Docker on a Mac cannot reach USB printers.** Options considered: a small bridge program on the Mac that the container reaches over TCP; USB/IP, which needs third-party software on the Mac; or running the container on a Raspberry Pi. Luka uses the plain Node copy instead.
+
+## WebUSB (printing from a page)
+
+- Checked on macOS in Electron 45: a page opened the QL-570, claimed the printing interface and read a correct status, "62 × 29 mm, no faults". Nothing was printed.
+- Chrome and Edge only. Needs https or localhost, and `requestDevice()` needs a click. Afterwards `getDevices()` returns the printer without asking.
+- Windows: Brother's driver usually holds the printer, so expect it to fail. Linux: the kernel driver may do the same. Safari and Firefox do not have WebUSB. The PDF is the way out in all these cases.
+- `transferIn()` cannot be given a timeout or cancelled. Reuse a read that is still waiting instead of starting another, or the reply goes to the abandoned one. Closing the device rejects it.
+- Only one program can hold the printer. The live copy polls it, so the two can get in each other's way.
+- A web page cannot open a raw network connection, so network printers always need the back end.
+
+## Electron
+
+- **Never use a top-level `await app.whenReady()`** in an ES module: Electron is only ready once the module has finished, so it waits for ever. Use `.then()`.
+- **Never use `queryLocalFonts()` in Electron:** it often never answers. `src/desktop/fonts.ts` asks macOS through `osascript`, in about 0.2 s. In Chrome it works, with a time limit around it.
+- The app is signed ad hoc (`identity: "-"`) with `hardenedRuntime: false`; the hardened runtime can stop such an app from starting. Users see a warning on first launch, and proper signing needs a paid Apple certificate.
+- A fresh build starts slowly the first time, while macOS scans it.
+- Only one instance runs per user-data folder. Give a test instance its own `--user-data-dir`.
+
+## Fonts
+
+- Every bundled font covers čćžšđ. Candidates that lacked them were dropped. Check this before adding a font.
+- Heavy weights are chosen on purpose: thin strokes fade on thermal paper.
+- `hasFont()` compares text widths with a fallback font, so it needs no permission.
+- The Windows and Linux stock font names come from memory and were not checked on those systems.
+- Apple's fonts may not be redistributed, so they are only offered where they are installed.
+- 31 of the 33 bundled font packages are under the SIL Open Font License; Roboto Slab and Special Elite are under Apache 2.0. Ship the licence texts before publishing anything that contains the fonts.
+
+## Other
+
+- `qrcode-generator` 2.x is Latin-1 unless told otherwise: `draw.ts` sets `qrcode.stringToBytes` to UTF-8.
+- Measure text by its ink (`actualBoundingBox*`), not by its advance width, or italics and swashes get cut off.
+- `pointercancel` is not `pointerup`. An interrupted drag must not drop the block.

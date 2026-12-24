@@ -1,0 +1,54 @@
+# Label Maker
+
+A block-based label editor for Brother QL printers. TypeScript, one codebase, several forms: a web app with a small Node back end (container or plain Node), a Mac Electron app, and a static web page with no back end (new, see `docs/status.md`). Luka owns it and uses it daily.
+
+Read `README.md` for what it does and how to run it. Then, as needed:
+
+- `docs/status.md`: what is finished, in progress, untested and still to do. **Start here, and keep it current.**
+- `docs/decisions.md`: what Luka decided and why. Do not reopen these without asking.
+- `docs/platform-notes.md`: printer protocol, WebUSB, Electron, Docker and font traps, each learned the hard way.
+- `docs/testing.md`: how to test without touching the real printer or the copy in daily use.
+
+These files were written on 2026-12-24 from the session that built the app. Where they disagree with the code, the code is right: fix the file.
+
+## Commands
+
+| | |
+|---|---|
+| `npx tsc` | type check (no output files) |
+| `npm test` | printer data, block tree, back end; a few seconds |
+| `npm run test:render` | draws labels in hidden Electron and scans the QR codes back; a few seconds |
+| `npm run build` | type check and bundle to `dist/` |
+| `npm run site` | serves the version without a back end at http://localhost:5056 |
+| `npm run live` | build and hand the new version to **the copy Luka is using** at http://localhost:5055 |
+| `npm run package:mac` | `.dmg` in `release/<version>/` |
+
+Node runs the TypeScript directly (type stripping), so only erasable syntax: no enums, no constructor parameter properties, `import type` for types, and `.ts` in import paths.
+
+## Rules for this repo
+
+- **Physical prints need Luka's go.** Tests must never reach the printer. Start test copies with `LABEL_PRINTER=tcp://127.0.0.1:9` on another port; see `docs/testing.md`.
+- **Never break the live copy.** `npm run live` ships whatever is in the working tree, so run all three checks and look at the change in a browser first. Then commit, run `npm run live`, and tell Luka to refresh. That is the normal end of a feature.
+- **Never touch Luka's label data in tests.** Use a separate `LABEL_DATA`. To test a storage change, copy the data and test on the copy.
+- Labels, undo steps and saved labels already exist on disk. New fields in the label must be optional, or old labels must be converted when loaded.
+- **Publish nothing** (remote, hosting, release) without Luka's explicit go-ahead. There is no remote yet.
+- Do not copy code from `brother_ql_app` (CC BY-NC-SA) or `brother_ql` (GPL). The second may be run as a reference to compare output with.
+- Work on a feature branch, never on `main`. Commit signing stays on.
+- Say plainly what was not tested. Rendering checks are not paper.
+
+## How it fits together
+
+- **The page draws everything.** `src/web/draw.ts` draws the label on a canvas at printer resolution (300 dpi), thresholds it to pure black and white, and `toBits()` turns it into printer dots. The preview *is* the print. Keep it that way: no second renderer, no approximate preview.
+- **A label is a tree** (`src/shared/label.ts`): a leaf is a text, QR or picture block, and a split divides its area between two children by `ratio`. Blocks therefore never overlap and always fill the label. All edits are pure functions that return a new tree.
+- **Every change goes through `change()`** in `src/web/app.ts`. It records undo, saves, and redraws. Pass `step` so a burst of typing or one drag is a single undo step, and `quiet` so the panel is not rebuilt under the cursor.
+- **Pickers show real labels** (`src/web/picker.ts`): each tile is the current label with one thing changed, drawn by the same `drawLabel()`, lazily and one at a time.
+- `drawLabel()` returns `problems` (they block printing) and `notes` (worth knowing). Use these instead of failing silently.
+- `src/shared` must stay free of Node and DOM imports, because both sides use it.
+- `src/server/handler.ts` is one function from `Request` to `Response`. The web server and the Electron `app://` protocol share it.
+- `src/web/backend.ts` is the only door from the page to storage and printing. `serverBackend()` calls the Node back end; `browserBackend()` in `browser.ts` uses IndexedDB and WebUSB. `build.mjs` builds the page twice and picks one with the `STANDALONE` constant: `dist/web` and `dist/site`.
+- `src/shared/printer.ts` holds the print logic. A connection is a `Link`: `src/server/links.ts` for Node (USB, network), `browser.ts` for WebUSB.
+- With a back end, each browser has a permanent 32-hex ID in localStorage, sent as the header `x-label-maker`. Its label and undo history live under that ID. The header also stops other websites from printing, because they cannot send it without permission.
+
+## Style
+
+Small and plain: the whole app is under 3,000 lines and has two runtime dependencies. Vanilla TypeScript and DOM with the `el()` helper, no framework. Short comments that say why. Interface text is short, plain English, says what to do next, and never exposes internals.
