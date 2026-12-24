@@ -15,7 +15,8 @@ The old app lives in `~/dev/brother_ql_app` (http://localhost:5050) and stays as
 - **Three kinds of block: text, picture, QR code.** No public API.
 - **PDF:** printing *existing* PDFs was dropped on 12-23. *Saving* a label as a PDF was welcomed on 12-24, so people without a supported printer can use the app. These are different features.
 - **Platforms:** web container first, then the Mac app. No Windows or Linux desktop build "unless someone wants to take that". Keep the printer connection separate so that someone can.
-- **As little back end as possible.** Since 12-24 the goal is that the whole thing can be just a web app, with WebUSB printing and PDF. The container and the Mac app stay.
+- **As little back end as possible.** Since 12-24 the goal is that the whole thing can be just a web app, with WebUSB printing and PDF. The container and the Mac app stay. One codebase makes all of them.
+- **Save PDF belongs in every version**, not only the one without a back end. It is also the way out for browsers that cannot print.
 
 ## Layout of a label
 
@@ -31,7 +32,7 @@ The old app lives in `~/dev/brother_ql_app` (http://localhost:5050) and stays as
 - **Suggested fonts, not a million.** Groups Sans, Serif, Mono and Fun: 33 bundled fonts plus good stock macOS, Windows and Linux fonts, only those the computer has. The rest are behind "Show all fonts".
 - **Trash button on the selected block**, instead of a remove button in the panel. Delete and Backspace work too.
 - **Dragging a block explains itself:** the others dim and get borders, the target shows its four sides, the chosen side says what will go there, and a small drawing shows the result. Escape or an interrupted drag changes nothing.
-- **Themes:** Luka wants the look of Slopstrap as an *option*, visual style only, without its joke marketing copy. See `status.md`.
+- **Themes:** Luka wants the look of Slopstrap as an *option*, visual style only ("skip the marketing/copy nonsense"): no joke copy, fake status badges or emoji. The standard look stays the default. The dot next to the printer's name shows its real state.
 
 ## Text and frames
 
@@ -58,6 +59,7 @@ The old app lives in `~/dev/brother_ql_app` (http://localhost:5050) and stays as
 - **Copies print one at a time, each confirmed by the printer.** Sending several labels in one job had produced garbled labels with an earlier tool.
 - Before printing, the app asks the printer which roll is loaded and refuses if it is the wrong one.
 - We write Brother's raster format ourselves from their published reference, which avoids the GPL library.
+- WebUSB for the page without a back end, instead of a helper program to install.
 
 ## Daily use
 

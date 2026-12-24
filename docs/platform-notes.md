@@ -23,12 +23,34 @@ Facts and traps found while building. "Checked" means it was tried here.
 
 ## WebUSB (printing from a page)
 
-- Checked on macOS in Electron 45: a page opened the QL-570, claimed the printing interface and read a correct status, "62 × 29 mm, no faults". Nothing was printed.
-- Chrome and Edge only. Needs https or localhost, and `requestDevice()` needs a click. Afterwards `getDevices()` returns the printer without asking.
+- Checked on macOS in Electron 45: a page opened the QL-570, claimed the printing interface and read a correct status, "62 × 29 mm, no faults". The finished page does the same and shows "QL-570 ready". Nothing was printed.
+- Chrome and Edge only. Needs https or localhost (on plain http `navigator.usb` does not exist, so the page says to use https), and `requestDevice()` needs a click. Afterwards `getDevices()` returns the printer without asking.
 - Windows: Brother's driver usually holds the printer, so expect it to fail. Linux: the kernel driver may do the same. Safari and Firefox do not have WebUSB. The PDF is the way out in all these cases.
-- `transferIn()` cannot be given a timeout or cancelled. Reuse a read that is still waiting instead of starting another, or the reply goes to the abandoned one. Closing the device rejects it.
-- Only one program can hold the printer. The live copy polls it, so the two can get in each other's way.
+- `transferIn()` cannot be given a timeout or cancelled. Reuse a read that is still waiting instead of starting another, or the reply goes to the abandoned one. Closing the device rejects it. `transferOut()` can hang the same way if the printer stops taking data, so `browser.ts` gives it 20 seconds.
+- Only one program can hold the printer. We open it only for a print or a status request and close it again. Every version looks for the printer every 5 seconds, but asks for its status only when it is newly found, so two copies rarely meet.
+- `requestDevice()` throws `NotFoundError` when the person closes the chooser. That is not an error to show.
 - A web page cannot open a raw network connection, so network printers always need the back end.
+
+## Browser storage
+
+- IndexedDB stores pictures as Blobs directly; no base64 needed. One table with named values is enough: `state`, `templates`, `image <id>`.
+- Browsers may clear a site's storage when space is short, and Safari does it after a week without a visit. `navigator.storage.persist()` asks them not to. Firefox shows a question for it, so it is asked once per visit, on the first save.
+- Storage belongs to the exact address, port included. `localhost:5055` and `localhost:5056` share nothing.
+
+## PDF
+
+- At 300 dpi one dot is 0.24 pt, so sizes and places come out exact with three decimals.
+- The printable area is centred on the label: 18 dots left and right, 35 above and below on a DK-11209.
+- In a 1-bit `DeviceGray` image a 1 is white, the opposite of the printer's dots.
+- `CompressionStream('deflate')` gives the zlib format that `FlateDecode` wants (`deflate-raw` does not).
+- Do not judge the dots by rendering the page: Poppler draws the picture about one dot too large. Take the picture out with `pdfimages` and compare that.
+- `/PrintScaling /None` asks viewers to print at real size. Not all of them listen.
+
+## Themes
+
+- The moving rainbow border needs `@property` for its angle; without it the browser cannot animate a gradient.
+- A border drawn with `::before` inside the label would cover it. It is masked so that only the ring outside the label remains.
+- White text on Slopstrap's own bright gradient is hard to read, so buttons use darker versions of its three colours.
 
 ## Electron
 

@@ -1,6 +1,6 @@
 # Label Maker
 
-A block-based label editor for Brother QL printers. TypeScript, one codebase, several forms: a web app with a small Node back end (container or plain Node), a Mac Electron app, and a static web page with no back end (new, see `docs/status.md`). Luka owns it and uses it daily.
+A block-based label editor for Brother QL printers. TypeScript, one codebase, several forms: a web app with a small Node back end (container or plain Node), a Mac Electron app, and a static web page with no back end. Luka owns it and uses it daily.
 
 Read `README.md` for what it does and how to run it. Then, as needed:
 
@@ -9,7 +9,7 @@ Read `README.md` for what it does and how to run it. Then, as needed:
 - `docs/platform-notes.md`: printer protocol, WebUSB, Electron, Docker and font traps, each learned the hard way.
 - `docs/testing.md`: how to test without touching the real printer or the copy in daily use.
 
-These files were written on 2026-12-24 from the session that built the app. Where they disagree with the code, the code is right: fix the file.
+These files were written on 2026-12-24, and checked by the session that built the app when it handed over. Where they disagree with the code, the code is right: fix the file.
 
 ## Commands
 
@@ -18,6 +18,7 @@ These files were written on 2026-12-24 from the session that built the app. Wher
 | `npx tsc` | type check (no output files) |
 | `npm test` | printer data, block tree, back end; a few seconds |
 | `npm run test:render` | draws labels in hidden Electron and scans the QR codes back; a few seconds |
+| `npm run test:site` | builds, then uses the app in hidden Electron with pretend USB and network printers: storage, undo, PDF, backup, printing, theme; under a minute |
 | `npm run build` | type check and bundle to `dist/` |
 | `npm run site` | serves the version without a back end at http://localhost:5056 |
 | `npm run live` | build and hand the new version to **the copy Luka is using** at http://localhost:5055 |
@@ -28,7 +29,7 @@ Node runs the TypeScript directly (type stripping), so only erasable syntax: no 
 ## Rules for this repo
 
 - **Physical prints need Luka's go.** Tests must never reach the printer. Start test copies with `LABEL_PRINTER=tcp://127.0.0.1:9` on another port; see `docs/testing.md`.
-- **Never break the live copy.** `npm run live` ships whatever is in the working tree, so run all three checks and look at the change in a browser first. Then commit, run `npm run live`, and tell Luka to refresh. That is the normal end of a feature.
+- **Never break the live copy.** `npm run live` ships whatever is in the working tree, so run all the checks above and look at the change in a browser first. Then commit, run `npm run live`, and tell Luka to refresh. That is the normal end of a feature.
 - **Never touch Luka's label data in tests.** Use a separate `LABEL_DATA`. To test a storage change, copy the data and test on the copy.
 - Labels, undo steps and saved labels already exist on disk. New fields in the label must be optional, or old labels must be converted when loaded.
 - **Publish nothing** (remote, hosting, release) without Luka's explicit go-ahead. There is no remote yet.
@@ -46,8 +47,11 @@ Node runs the TypeScript directly (type stripping), so only erasable syntax: no 
 - `src/shared` must stay free of Node and DOM imports, because both sides use it.
 - `src/server/handler.ts` is one function from `Request` to `Response`. The web server and the Electron `app://` protocol share it.
 - `src/web/backend.ts` is the only door from the page to storage and printing. `serverBackend()` calls the Node back end; `browserBackend()` in `browser.ts` uses IndexedDB and WebUSB. `build.mjs` builds the page twice and picks one with the `STANDALONE` constant: `dist/web` and `dist/site`.
-- `src/shared/printer.ts` holds the print logic. A connection is a `Link`: `src/server/links.ts` for Node (USB, network), `browser.ts` for WebUSB.
+- `src/shared/printer.ts` holds the print logic. A connection is a `Link`: `src/server/links.ts` for Node (USB, network), `browser.ts` for WebUSB. Both USB versions go through `openUsb()` in `printer.ts` and differ only in how they transfer bytes.
 - With a back end, each browser has a permanent 32-hex ID in localStorage, sent as the header `x-label-maker`. Its label and undo history live under that ID. The header also stops other websites from printing, because they cannot send it without permission.
+
+- `src/web/pdf.ts` writes the PDF by hand from the canvas; `src/web/backup.ts` is export and import, and works with either back end.
+- **Themes** are CSS only: `data-theme` on `<html>`, set from localStorage before the first paint. `style.css` holds the colours as variables, and `slopstrap.css` overrides them. `--select` is for marks drawn on the label, which is white in every theme. A theme must never change what is drawn on the label.
 
 ## Style
 
