@@ -54,6 +54,13 @@
     "jsqr": "^1.4.0",
     "typescript": "^7.1.2"
   },
+  "overrides": {
+    "app-builder-lib": {
+      "minimatch@>=9": "^11.0.10",
+      "node-gyp": "^13.2.0",
+      "tar": "^8.0.2"
+    }
+  },
   "scripts": {
     "build": "tsc && node build.mjs",
     "start": "npm run build && node dist/main.mjs",

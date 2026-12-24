@@ -42,6 +42,7 @@ Facts and traps found while building. "Checked" means it was tried here.
 - Pages set up on an empty repository only lets `master` publish. The rule is under the `github-pages` environment.
 - A tag made with the workflow's own token does not start other workflows, so the container and the Mac app are built in the same workflow as release-please.
 - The container's build stage runs on the building computer's own processor. Only the USB library is fetched for the target (`npm ci --cpu`).
+- `overrides` in `package.json` give electron-builder 26 fixed versions of `tar` and `minimatch`. `node-gyp` must move with `tar`: version 12 cannot unpack with `tar` 8. electron-builder 27 asks for the fixed ones itself, so try without the overrides when updating to it. `node-gyp` 13 wants Node 22.22.2, 24.15 or 26: with 22.18 `npm ci` warns, but the install, the build and `npm test` work.
 
 ## Browser storage
 
