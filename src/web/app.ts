@@ -22,6 +22,7 @@ let templates: Record<string, Label> = {};
 let drawing: Drawing | null = null;
 let printer: PrinterState = { connected: false };
 let printing = false;
+let past: Label[] = [], future: Label[] = [];
 
 // --- talking to the back end ----------------------------------------------------
 
@@ -45,21 +46,70 @@ const complain = (e: unknown) => say(e instanceof Error ? e.message : String(e),
 let saveTimer = 0;
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => call('PUT', '/state', { remember, label } satisfies State).catch(complain), 400);
+  saveTimer = window.setTimeout(() => call('PUT', '/state', { remember, label, past, future } satisfies State).catch(complain), 400);
 }
 
 // --- changing the label -----------------------------------------------------------
 
-/** `quiet` leaves the side panel alone, so typing keeps its place. */
-function change(next: Label, { quiet = false } = {}) {
+const KEEP = 200; // undo steps
+let run = { name: '', at: 0 };
+
+/** `quiet` leaves the side panel alone, so typing keeps its place. Changes with
+ *  the same `step` in quick succession, like typing or one drag, undo together. */
+function change(next: Label, { quiet = false, step = '' } = {}) {
+  if (JSON.stringify(next) === JSON.stringify(label)) return;
+  const now = Date.now();
+  if (!step || step !== run.name || now - run.at > 1500) past = [...past, label].slice(-KEEP);
+  run = { name: step, at: now };
+  future = [];
+  show(next, quiet);
+}
+
+function show(next: Label, quiet = false) {
   label = next;
   if (!findBlock(label.root, selected)) selected = blocks(label.root)[0].id;
   if (label.root.kind !== 'split') scope = 'block';
   say('');
   save();
+  showHistory();
   if (!quiet) showPanels();
   redraw();
 }
+
+/** Steps back or forward and selects the block that this changed. */
+function travel(from: Label[], to: Label[]) {
+  const next = from.pop();
+  if (!next) return;
+  to.push(label);
+  run = { name: '', at: 0 };
+  const before = new Map(blocks(label.root).map(b => [b.id, JSON.stringify(b)]));
+  const changed = blocks(next.root).find(b => before.get(b.id) !== JSON.stringify(b));
+  if (changed) { selected = changed.id; scope = 'block'; }
+  const typing = document.activeElement?.closest('#settings-panel textarea');
+  show(next);
+  if (typing) $('settings-panel').querySelector('textarea')?.focus();
+}
+const undo = () => travel(past, future), redo = () => travel(future, past);
+function showHistory() {
+  $<HTMLButtonElement>('undo').disabled = !past.length;
+  $<HTMLButtonElement>('redo').disabled = !future.length;
+}
+$('undo').onclick = undo;
+$('redo').onclick = redo;
+// Fields outside the label (a name, an exact size) keep their own undo.
+const ownUndo = () => $<HTMLDialogElement>('picker').open || !!document.activeElement?.closest('#template-panel, #copies');
+addEventListener('keydown', e => {
+  const key = e.key.toLowerCase();
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || (key !== 'z' && key !== 'y') || ownUndo()) return;
+  e.preventDefault();
+  if (key === 'y' || e.shiftKey) redo(); else undo();
+});
+// The same from the Edit menu.
+addEventListener('beforeinput', e => {
+  if (!e.inputType.startsWith('history') || ownUndo()) return;
+  e.preventDefault();
+  if (e.inputType === 'historyRedo') redo(); else undo();
+});
 const withRoot = (root: Node): Label => ({ ...label, root });
 const withBlock = <T extends Block>(b: T, patch: Partial<T>): Label =>
   withRoot(replaceBlock(label.root, b.id, now => ({ ...now, ...patch }) as Block));
@@ -174,9 +224,10 @@ function showOverlay() {
     Object.assign(bar.style, row ? { left, top, height } : { left, top, width });
     bar.onpointerdown = e => {
       e.preventDefault();
+      const step = `divider ${Date.now()}`;
       follow(at => {
         const ratio = row ? (at.x - s.area.x) / s.area.w : (at.y - s.area.y) / s.area.h;
-        change(withRoot(setRatio(label.root, s.path, ratio)), { quiet: true });
+        change(withRoot(setRatio(label.root, s.path, ratio)), { quiet: true, step });
       });
     };
     sheet.append(bar);
@@ -189,6 +240,14 @@ function showOverlay() {
     ['left', box.x, box.y + box.h / 2], ['right', box.x + box.w, box.y + box.h / 2],
     ['above', box.x + box.w / 2, box.y], ['below', box.x + box.w / 2, box.y + box.h],
   ];
+  if (label.root.kind === 'split') {
+    const trash = el('button', { type: 'button', className: 'trash', title: 'Remove this block', onclick: () => change(withRoot(removeBlock(label.root, selected))) });
+    trash.setAttribute('aria-label', trash.title);
+    trash.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+    const { left, top } = percent({ x: box.x + box.w, y: box.y, w: 0, h: 0 });
+    Object.assign(trash.style, { left, top });
+    sheet.append(trash);
+  }
   for (const [side, x, y] of spots) {
     const plus = el('button', { type: 'button', className: 'add', title: `Add a block ${side === 'left' || side === 'right' ? `on the ${side}` : side}` }, '+');
     plus.setAttribute('aria-label', plus.title);
@@ -348,7 +407,7 @@ function showSettings() {
     parts.push(el('div', { className: 'rows' }, ...lookSettings()));
   } else {
     if (b.kind === 'text') {
-      const text = el('textarea', { value: b.text, rows: 3, oninput: () => change(withBlock(b, { text: text.value }), { quiet: true }) });
+      const text = el('textarea', { value: b.text, rows: 3, oninput: () => change(withBlock(b, { text: text.value }), { quiet: true, step: `text ${b.id}` }) });
       // Read the block afresh on click: typing does not rebuild this panel.
       const now = () => findBlock(label.root, b.id) as Text;
       parts.push(el('label', { className: 'stack' }, 'Text', text), el('div', { className: 'rows' },
@@ -357,18 +416,18 @@ function showSettings() {
         setting('Position', `${b.valign === 'middle' ? '' : `${b.valign} `}${b.align}`.replace(/^./, c => c.toUpperCase()), () => pickPosition(now())),
         ...lookSettings()));
     } else if (b.kind === 'qr') {
-      const data = el('textarea', { value: b.data, rows: 3, placeholder: 'https://', oninput: () => change(withBlock(b, { data: data.value }), { quiet: true }) });
+      const data = el('textarea', { value: b.data, rows: 3, placeholder: 'https://', oninput: () => change(withBlock(b, { data: data.value }), { quiet: true, step: `data ${b.id}` }) });
       const now = () => findBlock(label.root, b.id) as typeof b;
       const captions = [['off', 'Nothing'], ['content', 'The link or text itself'], ['own', 'Your own text']] as const;
       const caption = b.caption ?? 'off';
-      const own = el('textarea', { value: b.ownCaption ?? '', rows: 2, oninput: () => change(withBlock(b, { ownCaption: own.value }), { quiet: true }) });
+      const own = el('textarea', { value: b.ownCaption ?? '', rows: 2, oninput: () => change(withBlock(b, { ownCaption: own.value }), { quiet: true, step: `caption ${b.id}` }) });
       parts.push(el('label', { className: 'stack' }, 'Link or text', data), el('div', { className: 'rows' },
         setting('Under the code', captions.find(([v]) => v === caption)![1], () => choices('Under the code', captions, now().caption ?? 'off', c =>
           withBlock(now(), { caption: c, ...(c === 'own' && !now().ownCaption ? { ownCaption: 'Scan me' } : {}) }))),
         ...(many ? [] : lookSettings())),
         caption === 'own' && el('label', { className: 'stack' }, 'Your text under the code', own));
     } else {
-      const threshold = el('input', { type: 'range', min: '5', max: '95', value: String(b.threshold), oninput: () => change(withBlock(b, { threshold: Number(threshold.value) }), { quiet: true }) });
+      const threshold = el('input', { type: 'range', min: '5', max: '95', value: String(b.threshold), oninput: () => change(withBlock(b, { threshold: Number(threshold.value) }), { quiet: true, step: `threshold ${b.id}` }) });
       const now = () => findBlock(label.root, b.id) as typeof b;
       parts.push(
         el('button', { type: 'button', onclick: async () => { try { const image = await uploadImage(); if (image) change(withBlock(now(), { image })); } catch (e) { complain(e); } } }, 'Choose another picture'),
@@ -380,7 +439,6 @@ function showSettings() {
           ...lookSettings()),
         el('label', { className: 'stack' }, 'Darkness', threshold));
     }
-    parts.push(many && el('button', { type: 'button', onclick: () => change(withRoot(removeBlock(label.root, b.id))) }, `Remove this ${b.kind === 'text' ? 'text' : KIND[b.kind].replace('Picture', 'picture')}`));
   }
   $('settings-panel').replaceChildren(...parts.filter(p => p !== false), el('p', { className: 'note', id: 'block-note' }));
   showNotes();
@@ -468,7 +526,7 @@ $('roll').onchange = () => change({ ...label, roll: $<HTMLSelectElement>('roll')
 const shortest = Math.ceil((MIN_LINES + 2 * FEED) / DOTS_PER_MM);
 $('length').oninput = () => {
   const mm = Number($<HTMLInputElement>('length').value);
-  if (mm >= shortest && mm <= 1000) change({ ...label, lengthMm: mm }, { quiet: true });
+  if (mm >= shortest && mm <= 1000) change({ ...label, lengthMm: mm }, { quiet: true, step: 'length' });
 };
 $('turn').onclick = () => change({ ...label, turned: !label.turned });
 
@@ -512,9 +570,12 @@ try {
   remember = state.remember;
   templates = saved;
   if (state.label) label = state.label;
+  past = state.past ?? [];
+  future = state.future ?? [];
 } catch (e) { complain(e); }
 selected = blocks(label.root)[0].id;
 showPanels();
 showTemplates();
+showHistory();
 await redraw();
 checkPrinter();

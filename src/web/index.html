@@ -13,6 +13,10 @@
     <label class="field">Roll <select id="roll"></select></label>
     <label class="field" id="length-field">Length <input id="length" type="number" min="19" max="1000" step="1"> mm</label>
     <button id="turn" type="button">Turn label</button>
+    <span class="line">
+      <button id="undo" type="button" class="icon" title="Undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button id="redo" type="button" class="icon" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24"><path d="m15 6 5 5-5 5M20 11H10a5 5 0 0 0 0 10h3"/></svg></button>
+    </span>
     <span class="spacer"></span>
     <span id="printer" role="status"></span>
     <label class="field">Copies <input id="copies" type="number" min="1" max="100" value="1"></label>

@@ -7,7 +7,8 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Label } from '../shared/label.ts';
 
-export type State = { remember: boolean; label: Label | null };
+/** `past` and `future` are the labels undo and redo go through, nearest last. */
+export type State = { remember: boolean; label: Label | null; past?: Label[]; future?: Label[] };
 
 export class Store {
   readonly dir: string;
@@ -29,7 +30,7 @@ export class Store {
   }
 
   state = () => this.load<State>('state.json', { remember: true, label: null });
-  setState = (s: State) => this.save('state.json', JSON.stringify({ remember: s.remember, label: s.remember ? s.label : null }, null, 1));
+  setState = (s: State) => this.save('state.json', JSON.stringify(s.remember ? s : { remember: false, label: null }));
 
   templates = () => this.load<Record<string, Label>>('templates.json', {});
   async setTemplate(name: string, label: Label | null) {

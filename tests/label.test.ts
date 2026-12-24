@@ -44,7 +44,9 @@ test('the back end remembers labels and refuses strangers', async () => {
   assert.deepEqual((await send('GET', '/state')).body, { remember: true, label: null });
   await send('PUT', '/state', { remember: true, label });
   assert.deepEqual((await send('GET', '/state')).body.label, label);
-  await send('PUT', '/state', { remember: false, label });
+  await send('PUT', '/state', { remember: true, label, past: [label], future: [] });
+  assert.deepEqual((await send('GET', '/state')).body, { remember: true, label, past: [label], future: [] });
+  await send('PUT', '/state', { remember: false, label, past: [label] });
   assert.deepEqual((await send('GET', '/state')).body, { remember: false, label: null });
   assert.deepEqual(Object.keys((await send('PUT', '/templates', { name: ' Spool ', label })).body), ['Spool']);
   assert.deepEqual((await send('PUT', '/templates', { name: 'Spool', label: null })).body, {});
