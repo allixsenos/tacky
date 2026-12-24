@@ -47,7 +47,7 @@ The checklist from before the handover, with how each point was checked:
 
 ## Next step
 
-The Mac App Store, if Luka still wants it. First try USB in Apple's sandbox.
+The Mac App Store. The version for it is built and works in Apple's sandbox. The certificates and the profile exist, and `npm run package:mas` makes a signed package (12-25). In the store it is called "Tacky Label Maker", because "Tacky" was taken; the app itself stays Tacky. Support is through GitHub issues. Still to do: a release, the upload to TestFlight, trying the windows for saving and opening files there, and the text and pictures for the store.
 
 ## Not verified
 

@@ -38,6 +38,16 @@ Facts and traps found while building. "Checked" means it was tried here.
 - All project pages of one account share an address (`name.github.io`), so they share IndexedDB, localStorage and the permission to use the printer. An own domain avoids that.
 - Needs a public repository, or a paid plan for a private one.
 
+## Mac App Store
+
+- Tried on 12-25 with Electron's `mas` edition in Apple's sandbox: USB (`device.usb`), network printers (`network.client`), saving and the Mac's own fonts through `osascript` all work. Without those two permissions USB and network fail, so the sandbox was really on. Not tried: the windows for saving and opening files.
+- **No `requestSingleInstanceLock()` in the sandbox.** After a crash or a forced quit its lock file stays, and the app then closes itself at every start.
+- Electron needs `ElectronTeamID` in `Info.plist` and the matching application group, or it crashes at once. The real `mas` target adds the team ID itself.
+- To try the sandbox without a provisioning profile: `--mac dir` with `electronDist` set to the unpacked `mas` edition, another `appId`, the store's entitlements, `preAutoEntitlements=false` and the Developer ID. To look inside it needs `network.server` as well, for the debugging port; the store version must not have that.
+- `build/after-pack.mjs` takes out what Electron's `Info.plist` says about the camera, the microphone and Bluetooth, in every Mac version. `extendInfo` cannot: it only adds, and `null` makes a broken file.
+- Signing the real package takes about 4 minutes. A package signed for the store does not start on this Mac; TestFlight is the way to try it.
+- The store version keeps its labels in its own container. Labels of the other Mac app move with Export and Import.
+
 ## Releases
 
 - Pages set up on an empty repository only lets `master` publish. The rule is under the `github-pages` environment.

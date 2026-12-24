@@ -557,7 +557,7 @@ app.whenReady().then(async () => {
   await run(`
     document.getElementById('privacy').click();
     const dialog = document.getElementById('picker');
-    if (!dialog.open || !/no setting to turn this off/.test(dialog.textContent) || /\\]\\(|^#/m.test(dialog.innerText)) throw new Error('the privacy policy');
+    if (!dialog.open || !/have no setting to turn this off/.test(dialog.textContent) || /\\]\\(|^#/m.test(dialog.innerText)) throw new Error('the privacy policy');
     dialog.close();`);
 
   // Themes last, and never change the label. Without WebUSB there is only the PDF.

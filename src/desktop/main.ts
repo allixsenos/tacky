@@ -12,7 +12,9 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 
 // Labels made before the app was called Tacky are in this folder.
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'label-maker'));
-if (!app.requestSingleInstanceLock()) app.quit();
+// Not in Apple's sandbox: after a crash its lock stays, and the app would never open again.
+// macOS itself does not open an app twice.
+if (!process.mas && !app.requestSingleInstanceLock()) app.quit();
 
 let window: BrowserWindow | null = null;
 function open() {

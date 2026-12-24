@@ -71,7 +71,8 @@
     "test:site": "npm run build && electron tests/site.mjs",
     "package:mac": "npm run build && electron-builder --mac",
     "package:mac:signed": "test -n \"$APPLE_API_KEY\" && npm run package:mac -- -c.forceCodeSigning=true -c.mac.identity='Luka Kladaric (3SXRJ6YQZ8)' -c.mac.hardenedRuntime=true",
-    "live": "npm run build && mkdir -p live && cp -R dist/. live/"
+    "live": "npm run build && mkdir -p live && cp -R dist/. live/",
+    "package:mas": "test -n \"$TACKY_PROFILE\" && TACKY_STORE=1 npm run build && electron-builder --mac mas -c.forceCodeSigning=true -c.mas.provisioningProfile=\"$TACKY_PROFILE\""
   },
   "engines": {
     "node": ">=22.18"
@@ -88,6 +89,7 @@
     "directories": {
       "output": "release/${version}"
     },
+    "afterPack": "build/after-pack.mjs",
     "mac": {
       "category": "public.app-category.utilities",
       "target": [
@@ -95,11 +97,18 @@
       ],
       "identity": "-",
       "extendInfo": {
-        "NSLocalNetworkUsageDescription": "Tacky uses your local network to print on a network printer."
+        "NSLocalNetworkUsageDescription": "Tacky uses your local network to print on a network printer.",
+        "ITSAppUsesNonExemptEncryption": false
       },
       "hardenedRuntime": false,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist"
+    },
+    "mas": {
+      "identity": "Luka Kladaric (3SXRJ6YQZ8)",
+      "hardenedRuntime": false,
+      "entitlements": "build/entitlements.mas.plist",
+      "entitlementsInherit": "build/entitlements.mas.inherit.plist"
     }
   },
   "author": "Luka Kladaric"

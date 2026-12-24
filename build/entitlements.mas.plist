@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- For the Mac App Store, which wants every app in its sandbox. -->
+  <key>com.apple.security.app-sandbox</key>
+  <true/>
+  <!-- Electron's processes talk to each other through this. -->
+  <key>com.apple.security.application-groups</key>
+  <array>
+    <string>3SXRJ6YQZ8.guru.chaos.tacky</string>
+  </array>
+  <!-- The browser engine compiles JavaScript while it runs. -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <!-- USB printers. -->
+  <key>com.apple.security.device.usb</key>
+  <true/>
+  <!-- Network printers, and the usage counts. -->
+  <key>com.apple.security.network.client</key>
+  <true/>
+  <!-- Save PDF, Export, Import and pictures. -->
+  <key>com.apple.security.files.user-selected.read-write</key>
+  <true/>
+</dict>
+</plist>

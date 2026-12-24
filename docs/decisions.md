@@ -73,6 +73,8 @@ The old app lives in `~/dev/brother_ql_app` (http://localhost:5050) and stays as
 
 Plain Umami Cloud, which Luka already uses, with nothing fancy around it and no opt-out (12-24). A privacy policy says so. Tacky adds two events: opened and printed, with the kind of Tacky, version, printer model, USB or network, and the number of labels.
 
+**In the Mac App Store** (12-25): the same counts straight to Umami, but it asks first and can be turned off, because Apple's rules want that even for anonymous counts.
+
 ## Daily use
 
 Luka uses the web version at http://localhost:5055 and wanted to "just refresh" to get a new version. Since 12-24 the page does that by itself. It runs outside Docker because containers on a Mac cannot reach USB printers.

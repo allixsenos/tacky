@@ -108,6 +108,8 @@ dialog::backdrop { background: #0008; }
 .tile .thumb { width: 100%; background: #fff; border: 1px solid #c1c8cc; border-radius: 4px; overflow: hidden; }
 .tile .thumb canvas { display: block; width: 100%; }
 
+dialog:has(.ask) { width: min(520px, 94vw); }
+.ask .line { margin-top: 10px; }
 dialog:has(.ways) { width: min(760px, 94vw); }
 .ways { grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
 .ways > :not(.way) { grid-column: 1 / -1; }

@@ -25,6 +25,7 @@ These files were written on 2026-12-24, and checked by the session that built th
 | `npm run site` | serves the version without a back end at http://localhost:5056 |
 | `npm run live` | build and hand the new version to **the copy Luka is using** at http://localhost:5055 |
 | `npm run package:mac` | `.dmg` in `release/<version>/`, only for this Mac; `package:mac:signed` makes one for others, see `docs/platform-notes.md` |
+| `npm run package:mas` | the package for the Mac App Store; needs Luka's certificates and `TACKY_PROFILE` |
 
 Node runs the TypeScript directly (type stripping), so only erasable syntax: no enums, no constructor parameter properties, `import type` for types, and `.ts` in import paths.
 
@@ -59,7 +60,7 @@ Node runs the TypeScript directly (type stripping), so only erasable syntax: no 
 - **New versions:** `build.mjs` puts a `VERSION` in the page and in `version.txt`. `checkVersion()` in `app.ts` compares them and reloads when nobody is busy. What only the page knows goes along in sessionStorage (`Kept`): add to it when you add such state.
 - **The version** at the bottom of the sidebar comes from `package.json`, and its date from `CHANGELOG.md`. It opens the changelog, drawn by `markdown.ts`. release-please adds the new entries on top; 0.1.0 was written by hand.
 - **On a phone** (up to 800 px) `#bar` in the header is fixed to the bottom of the screen, and on a wide screen it is `display: contents`. A `filter` or `backdrop-filter` on the header would trap it there.
-- **Usage counts** are plain Umami Cloud: its script, plus the events `opened` and `printed` from `track()` in `app.ts`. Luka wants nothing fancier, and no opt-out (12-24). `PRIVACY.md` is shown in the app and must list all that is counted: change it together with `track()`. `build.mjs` adds the script only when `UMAMI_WEBSITE` is set, which the GitHub workflows do from the repository variable.
+- **Usage counts** (`usage.ts`) are plain Umami Cloud: its script, plus the events `opened` and `printed` from `count()` in `app.ts`. Luka wants nothing fancier, and no opt-out (12-24). Only the Mac App Store version differs, because Apple demands it: it asks first, has a switch, and sends the counts itself instead of loading the script (12-25). `TACKY_STORE` makes that version. `PRIVACY.md` is shown in the app and must list all that is counted: change it together with `count()`. `build.mjs` adds the script only when `UMAMI_WEBSITE` is set, which the GitHub workflows do from the repository variable.
 - **Themes** are CSS only: `data-theme` on `<html>`, `slopstrap` unless localStorage has another `theme`, set before the first paint. There is no picker. `style.css` holds the colours as variables, and `slopstrap.css` overrides them. `--select` is for marks drawn on the label, which is white in every theme. A theme must never change what is drawn on the label.
 
 ## Style

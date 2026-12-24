@@ -13,6 +13,7 @@ import { el } from './el.ts';
 import { canReadLocalFonts, type Font, localFonts, suggestedFonts } from './fonts.ts';
 import { toPdf } from './pdf.ts';
 import { renderMarkdown } from './markdown.ts';
+import { mustAsk, share, shares, startCounting, track } from './usage.ts';
 import { closePicker, openDialog, openPicker, type Option, thumbnails } from './picker.ts';
 
 declare const STANDALONE: boolean; // set by build.mjs: no server, everything in the browser
@@ -802,7 +803,7 @@ printButton.onclick = async () => {
   printing = false;
   showNotes();
   await checkPrinter(); // it may be another printer than the last time
-  if (printed) track('printed', { labels: printed });
+  if (printed) count('printed', { labels: printed });
 };
 
 function download(file: Blob, name: string) {
@@ -818,35 +819,25 @@ $('pdf').onclick = async () => {
   try { download(await toPdf(label, drawing.canvas), `${text || 'label'}.pdf`); } catch (e) { complain(e); }
 };
 
-// --- usage counts, with Umami -------------------------------------------------------------------
-
-type Umami = { track(name: string, data: object): void };
-const umamiScript = document.querySelector('script[data-website-id]'); // build.mjs adds it
-const umami = new Promise<Umami | undefined>(ready => {
-  const now = () => (window as { umami?: Umami }).umami;
-  if (now() || !umamiScript) ready(now()); else umamiScript.addEventListener('load', () => ready(now()));
-  umamiScript?.addEventListener('error', () => ready(undefined));
+/** What happened, with what is good to know about it. Umami itself knows the system and the country. */
+const count = (event: string, data = {}) => track(event, {
+  flavor: mustAsk ? 'store' : location.protocol === 'app:' ? 'native' : STANDALONE ? 'web' : 'container', version: RELEASE.split(' ')[0],
+  ...(printer.model && { printer: printer.model, connection: printer.silent ? 'lan' : 'usb' }), ...data,
 });
-/** Umami itself knows the system, the browser and the country. PRIVACY.md lists all that is counted. */
-function track(event: string, data = {}) {
-  const facts = {
-    flavor: location.protocol === 'app:' ? 'native' : STANDALONE ? 'web' : 'container', version: RELEASE.split(' ')[0],
-    ...(printer.model && { printer: printer.model, connection: printer.silent ? 'lan' : 'usb' }), ...data,
-  };
-  umami.then(u => u?.track(event, facts));
-}
 
 // --- the app itself: what it keeps, and a copy of everything in it ---------------------------
 
 function showApp() {
   const keep = el('input', { type: 'checkbox', checked: remember, onchange: () => { remember = keep.checked; save(); } });
+  const sharing = el('input', { type: 'checkbox', checked: shares() === 'yes', onchange: () => share(sharing.checked) });
   $('app-panel').replaceChildren(
     el('h2', {}, 'Your work'),
     el('label', { className: 'line' }, keep, 'Reopen the last label next time'),
     el('p', { className: 'note' }, STANDALONE ? 'Your labels are kept only in this browser. Export them to keep a copy or to move them.' : 'All your labels and pictures in one file.'),
     el('div', { className: 'line' },
       el('button', { type: 'button', onclick: () => withFiles(exportWork) }, 'Export'),
-      el('button', { type: 'button', onclick: () => withFiles(importWork) }, 'Import')));
+      el('button', { type: 'button', onclick: () => withFiles(importWork) }, 'Import')),
+    ...(mustAsk ? [el('label', { className: 'line' }, sharing, 'Share anonymous usage counts')] : []));
 }
 async function exportWork() {
   const now = label; // not what it becomes while this waits
@@ -960,6 +951,7 @@ store(); // what the last page left behind
 await redraw();
 if (kept && kept.caret !== null) typeIn(kept.field ?? 0, kept.caret);
 if (kept?.version === VERSION) say('Refreshed to the new version.');
-checkPrinter().then(() => track('opened'));
+const asked = checkPrinter();
+startCounting().then(() => { if (mustAsk) showApp(); return asked; }).then(() => count('opened'));
 setInterval(checkVersion, STANDALONE ? 60000 : 5000);
 document.addEventListener('visibilitychange', checkVersion);
