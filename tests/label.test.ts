@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -36,12 +36,18 @@ test('the back end remembers labels and refuses strangers', async () => {
   const jobs: unknown[] = [];
   const printer = { state: async () => ({ connected: true }), print: async (...a: unknown[]) => { jobs.push(a); return { printed: 1, confirmed: true }; } } as unknown as Printer;
   const handle = createHandler(dir, new Store(dir), printer);
-  const send = async (method: string, url: string, body?: unknown, headers: Record<string, string> = { 'x-label-maker': '1' }) => {
+  const send = async (method: string, url: string, body?: unknown, headers: Record<string, string> = { 'x-label-maker': 'a'.repeat(32) }) => {
     const res = await handle(new Request(`http://x${url}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
     return { status: res.status, body: await res.json() };
   };
-  const label = newLabel();
-  assert.deepEqual((await send('GET', '/state')).body, { remember: true, label: null });
+  const label = newLabel(), other = { 'x-label-maker': 'b'.repeat(32) };
+  // A label from before there were IDs goes to the first editor that asks.
+  await writeFile(path.join(dir, 'state.json'), JSON.stringify({ remember: true, label }));
+  assert.deepEqual((await send('GET', '/state')).body, { remember: true, label });
+  assert.deepEqual((await send('GET', '/state', undefined, other)).body, { remember: true, label: null });
+  await send('PUT', '/state', { remember: true, label: { ...label, negative: true }, past: [label] }, other);
+  assert.deepEqual((await send('GET', '/state')).body, { remember: true, label }, 'editors do not touch each other');
+  assert.equal((await send('GET', '/state', undefined, { 'x-label-maker': '../templates' })).status, 403);
   await send('PUT', '/state', { remember: true, label });
   assert.deepEqual((await send('GET', '/state')).body.label, label);
   await send('PUT', '/state', { remember: true, label, past: [label], future: [] });

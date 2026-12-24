@@ -12,7 +12,7 @@ What you see is the exact dot pattern that prints.
 docker compose up -d --build   # http://localhost:5055
 ```
 
-Labels, saved labels and pictures are plain files in `./data`, so they survive restarts and rebuilds. There is no login: anyone who can reach the port can print.
+Labels, saved labels and pictures are plain files in `./data`, so they survive restarts and rebuilds. Each browser gets a permanent ID and keeps its own label and undo steps under it; saved labels and pictures are shared. There is no login: anyone who can reach the port can print.
 
 Without Docker: `npm install && npm start`. It then listens on this computer only and keeps its files in `~/.local/share/label-maker`.
 

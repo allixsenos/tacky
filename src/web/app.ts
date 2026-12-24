@@ -26,10 +26,21 @@ let past: Label[] = [], future: Label[] = [];
 
 // --- talking to the back end ----------------------------------------------------
 
+/** This browser's (or app's) permanent ID. Its label and undo steps are kept
+ *  under it; saved labels and pictures are shared by everyone. */
+const editor = (() => {
+  const fresh = () => [...crypto.getRandomValues(new Uint8Array(16))].map(n => n.toString(16).padStart(2, '0')).join('');
+  try {
+    const id = localStorage.getItem('editor') ?? fresh();
+    localStorage.setItem('editor', id);
+    return id;
+  } catch { return fresh(); } // storage is blocked: lasts until the page closes
+})();
+
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const raw = body instanceof Blob;
   const res = await fetch(url, {
-    method, headers: { 'x-label-maker': '1', ...(raw ? {} : { 'content-type': 'application/json' }) },
+    method, headers: { 'x-label-maker': editor, ...(raw ? {} : { 'content-type': 'application/json' }) },
     body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({ error: `The app answered with an error (${res.status}).` }));
@@ -43,8 +54,19 @@ function say(text: string, bad = false) {
 }
 const complain = (e: unknown) => say(e instanceof Error ? e.message : String(e), true);
 
+// Tabs of one browser share its ID, so they show the same label and history.
+const tabs = new BroadcastChannel('label-maker');
+tabs.onmessage = ({ data }: MessageEvent<State & { label: Label }>) => {
+  clearTimeout(saveTimer); // the other tab saves
+  ({ remember, past = [], future = [] } = data);
+  run = { name: '', at: 0 };
+  show(data.label, false, false);
+  showTemplates();
+};
+
 let saveTimer = 0;
 function save() {
+  tabs.postMessage({ remember, label, past, future } satisfies State);
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => call('PUT', '/state', { remember, label, past, future } satisfies State).catch(complain), 400);
 }
@@ -65,12 +87,12 @@ function change(next: Label, { quiet = false, step = '' } = {}) {
   show(next, quiet);
 }
 
-function show(next: Label, quiet = false) {
+function show(next: Label, quiet = false, own = true) {
   label = next;
   if (!findBlock(label.root, selected)) selected = blocks(label.root)[0].id;
   if (label.root.kind !== 'split') scope = 'block';
   say('');
-  save();
+  if (own) save();
   showHistory();
   if (!quiet) showPanels();
   redraw();

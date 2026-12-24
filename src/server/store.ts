@@ -1,5 +1,5 @@
 // Everything the app remembers, as plain files in one folder:
-//   state.json      the label being edited
+//   editors/        per browser or app: the label being edited and its undo steps
 //   templates.json  saved labels by name
 //   images/         uploaded pictures, named by their content
 import { createHash } from 'node:crypto';
@@ -29,8 +29,17 @@ export class Store {
     await rename(temp, file);
   }
 
-  state = () => this.load<State>('state.json', { remember: true, label: null });
-  setState = (s: State) => this.save('state.json', JSON.stringify(s.remember ? s : { remember: false, label: null }));
+  /** `editor` is the permanent ID a browser or app gave itself. */
+  async state(editor: string) {
+    const file = `editors/${editor}.json`;
+    const mine = await this.load<State | null>(file, null);
+    if (mine) return mine;
+    // Before there were IDs one label was kept for everybody. The first to ask gets it.
+    await mkdir(path.join(this.dir, 'editors'), { recursive: true });
+    await rename(path.join(this.dir, 'state.json'), path.join(this.dir, file)).catch(() => {});
+    return this.load<State>(file, { remember: true, label: null });
+  }
+  setState = (editor: string, s: State) => this.save(`editors/${editor}.json`, JSON.stringify(s.remember ? s : { remember: false, label: null }));
 
   templates = () => this.load<Record<string, Label>>('templates.json', {});
   async setTemplate(name: string, label: Label | null) {

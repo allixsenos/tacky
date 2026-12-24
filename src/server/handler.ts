@@ -18,14 +18,16 @@ export function createHandler(webDir: string, store: Store, printer: Printer, li
   return async (req: Request): Promise<Response> => {
     const { pathname } = new URL(req.url);
     const route = `${req.method} ${pathname}`;
-    // Other sites cannot add this header without permission we never give, so
-    // a web page elsewhere cannot print or overwrite labels.
-    if (req.method !== 'GET' && !req.headers.has('x-label-maker')) return json({ error: 'Not allowed' }, 403);
+    // The ID of the browser or app that asks. Other sites cannot add this header
+    // without permission we never give, so a web page elsewhere cannot print or
+    // overwrite labels.
+    const editor = req.headers.get('x-label-maker') ?? '', known = /^[0-9a-f]{32}$/.test(editor);
+    if ((req.method !== 'GET' || pathname === '/state') && !known) return json({ error: 'Not allowed' }, 403);
     if (Number(req.headers.get('content-length')) > MAX_BODY) return json({ error: 'That file is too large.' }, 413);
     try {
       switch (route) {
-        case 'GET /state': return json(await store.state());
-        case 'PUT /state': await store.setState(await req.json()); return json({ ok: true });
+        case 'GET /state': return json(await store.state(editor));
+        case 'PUT /state': await store.setState(editor, await req.json()); return json({ ok: true });
         case 'GET /templates': return json(await store.templates());
         case 'PUT /templates': {
           const { name, label } = await req.json();
