@@ -18,7 +18,7 @@ These files were written on 2026-12-24, and checked by the session that built th
 | `npx tsc` | type check (no output files) |
 | `npm test` | printer data, block tree, back end; a few seconds |
 | `npm run test:render` | draws labels in hidden Electron and scans the QR codes back; a few seconds |
-| `npm run test:site` | builds, then uses the app in hidden Electron with pretend USB and network printers: storage, undo, PDF, backup, printing, theme; under a minute |
+| `npm run test:site` | builds, then uses the app in hidden Electron with pretend USB and network printers: storage, undo, saved labels, refreshing to a new version, PDF, backup, printing, theme; under a minute |
 | `npm run build` | type check and bundle to `dist/` |
 | `npm run site` | serves the version without a back end at http://localhost:5056 |
 | `npm run live` | build and hand the new version to **the copy Luka is using** at http://localhost:5055 |
@@ -29,7 +29,7 @@ Node runs the TypeScript directly (type stripping), so only erasable syntax: no 
 ## Rules for this repo
 
 - **Physical prints need Luka's go.** Tests must never reach the printer. Start test copies with `LABEL_PRINTER=tcp://127.0.0.1:9` on another port; see `docs/testing.md`.
-- **Never break the live copy.** `npm run live` ships whatever is in the working tree, so run all the checks above and look at the change in a browser first. Then commit, run `npm run live`, and tell Luka to refresh. That is the normal end of a feature.
+- **Never break the live copy.** `npm run live` ships whatever is in the working tree, so run all the checks above and look at the change in a browser first. Then commit, run `npm run live`, and tell Luka. Open pages refresh themselves. That is the normal end of a feature.
 - **Never touch Luka's label data in tests.** Use a separate `LABEL_DATA`. To test a storage change, copy the data and test on the copy.
 - Labels, undo steps and saved labels already exist on disk. New fields in the label must be optional, or old labels must be converted when loaded.
 - **Publish nothing** (remote, hosting, release) without Luka's explicit go-ahead. There is no remote yet.
@@ -51,7 +51,8 @@ Node runs the TypeScript directly (type stripping), so only erasable syntax: no 
 - With a back end, each browser has a permanent 32-hex ID in localStorage, sent as the header `x-label-maker`. Its label and undo history live under that ID. The header also stops other websites from printing, because they cannot send it without permission.
 
 - `src/web/pdf.ts` writes the PDF by hand from the canvas; `src/web/backup.ts` is export and import, and works with either back end.
-- **Themes** are CSS only: `data-theme` on `<html>`, set from localStorage before the first paint. `style.css` holds the colours as variables, and `slopstrap.css` overrides them. `--select` is for marks drawn on the label, which is white in every theme. A theme must never change what is drawn on the label.
+- **New versions:** `build.mjs` puts a `VERSION` in the page and in `version.txt`. `checkVersion()` in `app.ts` compares them and reloads when nobody is busy. What only the page knows goes along in sessionStorage (`Kept`): add to it when you add such state.
+- **Themes** are CSS only: `data-theme` on `<html>`, `slopstrap` unless localStorage has another `theme`, set before the first paint. There is no picker. `style.css` holds the colours as variables, and `slopstrap.css` overrides them. `--select` is for marks drawn on the label, which is white in every theme. A theme must never change what is drawn on the label.
 
 ## Style
 

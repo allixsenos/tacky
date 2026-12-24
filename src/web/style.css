@@ -73,7 +73,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .menu { position: absolute; z-index: 5; display: flex; gap: 4px; padding: 5px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 20px #0004; translate: -50% 0; white-space: nowrap; }
 
 aside { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; }
-aside section { padding: 16px; border-bottom: 1px solid var(--line); display: grid; gap: 12px; }
+aside section { padding: 16px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; }
 .tabs button { border-radius: 6px 0 0 6px; }
 .tabs button + button { border-radius: 0 6px 6px 0; margin-left: -1px; }
@@ -104,6 +104,19 @@ dialog::backdrop { background: #0008; }
 .tile[aria-pressed=true] { border-color: var(--mark); box-shadow: 0 0 0 1px var(--mark); }
 .tile .thumb { width: 100%; background: #fff; border: 1px solid #c1c8cc; border-radius: 4px; overflow: hidden; }
 .tile .thumb canvas { display: block; width: 100%; }
+
+#save-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+#saved { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+#saved:empty { display: none; }
+.saved { position: relative; display: grid; min-width: 0; }
+.saved .tile { min-width: 0; padding: 6px; gap: 5px; }
+.saved .tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.saved .thumb { aspect-ratio: 2; padding: 6px; background: var(--bench); border: 0; }
+.saved .thumb canvas { height: 100%; object-fit: contain; }
+.saved .remove { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; padding: 4px; border-radius: 50%; background: #b3261a; border: 2px solid #fff; color: #fff; opacity: 0; }
+.saved:hover .remove, .saved:focus-within .remove { opacity: 1; }
+@media (hover: none) { .saved .remove { opacity: 1; } }
+.gone { place-content: center; justify-items: center; gap: 8px; padding: 10px; border: 1px dashed var(--line); border-radius: 6px; color: var(--quiet); }
 
 @media (max-width: 800px) {
   body { height: auto; min-height: 100dvh; }

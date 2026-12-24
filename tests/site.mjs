@@ -63,7 +63,11 @@ app.whenReady().then(async () => {
     show: false, width: 1300, height: 900,
     webPreferences: { backgroundThrottling: false, contextIsolation: false, sandbox: false, preload: path.resolve('tests/fake-usb.cjs'), partition: 'test' },
   });
-  const run = code => window.webContents.executeJavaScript(`(async () => { ${code} })()`, true);
+  // A page that reloads under a running script never answers, so say which one it was.
+  const run = code => Promise.race([
+    window.webContents.executeJavaScript(`(async () => { ${code} })()`, true),
+    new Promise((_, no) => setTimeout(no, 20000, new Error(`No answer from the page: ${code.trim().slice(0, 200)}`))),
+  ]);
   const open = async (query = '', base = url) => { await window.loadURL(base + query); await run(helpers); await run(`await wait(() => document.querySelector('.block'), 'the label shows')`); };
 
   // Text, a picture, a saved label; all still there after a reload.
@@ -77,8 +81,10 @@ app.whenReady().then(async () => {
     x.fillStyle = '#fff'; x.fillRect(0, 0, 60, 60); x.fillStyle = '#000'; x.fillRect(10, 10, 40, 40);
     give('file', new File([await c.convertToBlob()], 'square.png', { type: 'image/png' }));
     await wait(() => blocks() === 2, 'the picture block');
-    type('#template-panel input', 'Shelf');
     button('Save this label').click();
+    if (document.getElementById('save-name').value !== 'Šaht: 3/4') throw new Error('suggests the text as the name');
+    type('#save-name', 'Shelf');
+    button('Save').click();
     await wait(() => button('Shelf'), 'the saved label');
     await new Promise(r => setTimeout(r, 700));
     return dots();`);
@@ -87,6 +93,62 @@ app.whenReady().then(async () => {
   await run(`
     document.getElementById('undo').click(); await wait(() => blocks() === 1, 'undo after a reload');
     document.getElementById('redo').click(); await wait(() => blocks() === 2 && dots() === ${made}, 'redo after a reload');`);
+
+  // Saved labels: which one is open, replacing it, deleting it and taking that back.
+  await run(`
+    const save = document.getElementById('save'), open = () => document.querySelector('.saved [aria-pressed=true]')?.textContent;
+    if (save.textContent !== 'Saved as “Shelf”' || !save.disabled || open() !== 'Shelf') throw new Error('Shelf is not marked as open');
+    document.getElementById('turn').click();
+    if (save.disabled || open()) throw new Error('a changed label counts as saved');
+    save.click();
+    if (document.getElementById('save-name').value !== 'Shelf' || !button('Replace')) throw new Error('does not offer to replace Shelf');
+    button('Replace').click();
+    await wait(() => open() === 'Shelf', 'replaced');
+    document.getElementById('undo').click();
+    button('Shelf').click();
+    await wait(() => document.querySelector('#sheet canvas').width === 271, 'the replaced label opens');
+    document.getElementById('undo').click();
+    document.querySelector('.saved .remove').click();
+    await wait(() => !button('Shelf') && button('Undo', document.getElementById('saved')), 'deleted');
+    button('Undo', document.getElementById('saved')).click();
+    await wait(() => button('Shelf'), 'Shelf is back');
+    save.click(); type('#save-name', 'Shelf'); button('Replace').click();
+    await wait(() => open() === 'Shelf' && dots() === ${made}, 'the first version again');`);
+
+  // A new version: the page refreshes itself, but not under someone's hands, and
+  // keeps its place even when it is told not to reopen the last label.
+  const refreshed = new Promise((ok, no) => { window.webContents.once('did-finish-load', ok); setTimeout(no, 25000, new Error('Never happened: the page refreshes itself')); });
+  await run(`
+    document.querySelector('#app-panel input').click();
+    const real = window.fetch;
+    window.fetch = (url, o) => url === 'version.txt' ? Promise.resolve(new Response('${await fetch(`${url}version.txt`).then(r => r.text())}'.replace(/.$/, c => c === '0' ? '1' : '0'))) : real(url, o);
+    window.old = true;
+    document.querySelector('.block').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    dispatchEvent(new PointerEvent('pointerup'));
+    const text = await wait(() => document.querySelector('#settings-panel textarea'), 'the text is selected');
+    text.focus();
+    type('#settings-panel textarea', 'Not saved');
+    text.setSelectionRange(3, 3);
+    document.getElementById('copies').value = 4;
+    window.unsaved = dots();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await new Promise(r => setTimeout(r, 500));
+    if (!window.old) throw new Error('refreshed while typing');`);
+  await new Promise(r => setTimeout(r, 4000));
+  await run(`for (const ms of [50, 500]) setTimeout(() => document.dispatchEvent(new Event('visibilitychange')), ms);`);
+  await refreshed;
+  await run(helpers);
+  assert.deepEqual(await run(`
+    await wait(() => document.querySelector('.block'), 'the label shows');
+    const text = await wait(() => document.activeElement.matches('#settings-panel textarea') && document.activeElement, 'the cursor is back');
+    return [window.old ?? false, text.value, text.selectionStart, document.getElementById('copies').value, blocks()];`),
+  [false, 'Not saved', 3, '4', 2], 'a refresh keeps everything');
+  await run(`
+    document.querySelector('#app-panel input').click();
+    document.getElementById('copies').value = 1;
+    document.getElementById('undo').click();
+    await wait(() => dots() === ${made}, 'undo after a refresh');
+    await new Promise(r => setTimeout(r, 700));`);
 
   // Printing: every dot on the screen reaches the printer, once per copy.
   const print = await run(`
@@ -144,7 +206,9 @@ app.whenReady().then(async () => {
     if (blocks() !== 1 || button('Shelf')) throw new Error('not empty');
     give('backup', new File([Uint8Array.from(atob('${file}'), c => c.charCodeAt(0))], 'b.json'));
     await wait(() => blocks() === 2 && button('Shelf') && dots() === ${made}, 'the backup is back');
-    await new Promise(r => setTimeout(r, 700));`);
+    const stored = async () => (await (await fetch('/state', { headers: { 'x-label-maker': localStorage.getItem('editor') } })).json()).label?.root.kind === 'split';
+    await new Promise(r => setTimeout(r, 700));
+    if (location.href.startsWith('${serverUrl}')) await wait(stored, 'the back end has the label');`);
   await open('', serverUrl);
   await restore(backup);
   await open('', serverUrl);
@@ -160,11 +224,10 @@ app.whenReady().then(async () => {
   await restore(viaServer);
 
   // Themes last, and never change the label. Without WebUSB there is only the PDF.
-  await run(`button('Slopstrap').click();`);
-  const before = await run(`return dots();`);
+  const before = await run(`if (document.documentElement.dataset.theme !== 'slopstrap') throw new Error('the default theme'); localStorage.setItem('theme', 'standard'); return dots();`);
   await open('?no-usb');
   assert.deepEqual(await run(`return [document.documentElement.dataset.theme, dots(), document.getElementById('print').hidden, document.getElementById('printer').textContent];`),
-    ['slopstrap', before, true, 'To print from here, use Chrome or Edge']);
+    ['standard', before, true, 'To print from here, use Chrome or Edge']);
   console.log('The version without a back end works, and backups move both ways.');
   finish(0);
 }).catch(e => { console.log(e); finish(1); });

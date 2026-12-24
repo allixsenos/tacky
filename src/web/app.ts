@@ -11,9 +11,10 @@ import { type Drawing, drawLabel, imagesFrom, prepare, type Rect, toBits } from 
 import { el } from './el.ts';
 import { canReadLocalFonts, type Font, localFonts, suggestedFonts } from './fonts.ts';
 import { toPdf } from './pdf.ts';
-import { closePicker, openPicker, type Option } from './picker.ts';
+import { closePicker, openPicker, type Option, thumbnails } from './picker.ts';
 
 declare const STANDALONE: boolean; // set by build.mjs: no server, everything in the browser
+declare const VERSION: string;     // set by build.mjs: different for every build
 const backend: Backend = STANDALONE ? browserBackend() : serverBackend();
 imagesFrom(backend.image);
 
@@ -44,7 +45,7 @@ tabs.onmessage = ({ data }: MessageEvent<State & { label: Label }>) => {
   ({ remember, past = [], future = [] } = data);
   run = { name: '', at: 0 };
   show(data.label, false, false);
-  showTemplates();
+  showApp();
 };
 
 let saveTimer = 0;
@@ -77,6 +78,7 @@ function show(next: Label, quiet = false, own = true) {
   say('');
   if (own) save();
   showHistory();
+  showSaved();
   if (!quiet) showPanels();
   redraw();
 }
@@ -102,7 +104,7 @@ function showHistory() {
 $('undo').onclick = undo;
 $('redo').onclick = redo;
 // Fields outside the label (a name, an exact size) keep their own undo.
-const ownUndo = () => $<HTMLDialogElement>('picker').open || !!document.activeElement?.closest('#template-panel, #copies');
+const ownUndo = () => $<HTMLDialogElement>('picker').open || !!document.activeElement?.closest('#save-form, #copies');
 addEventListener('keydown', e => {
   const key = e.key.toLowerCase();
   if (!(e.metaKey || e.ctrlKey) || e.altKey || (key !== 'z' && key !== 'y') || ownUndo()) return;
@@ -138,14 +140,16 @@ function add(targetId: string, side: Side, added: Block) {
   $('settings-panel').querySelector<HTMLElement>('textarea')?.focus();
 }
 
+let picking = false; // the system's file window is open
 function pickFile(): Promise<File | null> {
   const input = $<HTMLInputElement>('file');
   input.value = '';
-  return new Promise(done => {
+  picking = true;
+  return new Promise<File | null>(done => {
     input.onchange = () => done(input.files?.[0] ?? null);
     input.oncancel = () => done(null);
     input.click();
-  });
+  }).finally(() => { picking = false; });
 }
 
 /** Asks for a picture and stores it as a PNG no larger than a label needs. */
@@ -197,6 +201,7 @@ const percent = (r: Rect) => {
   const { width, height } = drawing!.canvas;
   return { left: `${r.x / width * 100}%`, top: `${r.y / height * 100}%`, width: `${r.w / width * 100}%`, height: `${r.h / height * 100}%` };
 };
+const TRASH = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
 const KIND = { text: 'Text', qr: 'QR code', image: 'Picture' } as const;
 
 function showOverlay() {
@@ -248,7 +253,7 @@ function showOverlay() {
   if (label.root.kind === 'split') {
     const trash = el('button', { type: 'button', className: 'trash', title: 'Remove this block', onclick: () => change(withRoot(removeBlock(label.root, selected))) });
     trash.setAttribute('aria-label', trash.title);
-    trash.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+    trash.innerHTML = TRASH;
     const { left, top } = percent({ x: box.x + box.w, y: box.y, w: 0, h: 0 });
     Object.assign(trash.style, { left, top });
     sheet.append(trash);
@@ -542,23 +547,95 @@ function pickPosition(b: Text) {
   $('picker').querySelector<HTMLElement>('.tiles')!.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))';
 }
 
-function showTemplates() {
-  const keep = el('input', { type: 'checkbox', checked: remember, onchange: () => { remember = keep.checked; save(); } });
-  const name = el('input', { placeholder: 'Name', maxLength: 80 });
-  name.setAttribute('aria-label', 'Template name');
-  const store = async (n: string, l: Label | null) => {
-    try { templates = await backend.setTemplate(n, l); showTemplates(); } catch (e) { complain(e); }
-  };
-  $('template-panel').replaceChildren(el('h2', {}, 'Saved labels'),
-    el('form', { className: 'line', onsubmit: (e: SubmitEvent) => { e.preventDefault(); if (name.value.trim()) store(name.value, label); else name.focus(); } },
-      name, el('button', {}, 'Save this label')),
-    ...Object.keys(templates).sort((a, b) => a.localeCompare(b)).map(n => {
-      const remove = el('button', {
-        type: 'button', onclick: () => { if (remove.textContent === 'Delete') { remove.textContent = 'Really delete?'; setTimeout(() => { remove.textContent = 'Delete'; }, 3000); } else store(n, null); },
-      }, 'Delete');
-      return el('div', { className: 'line' }, el('button', { type: 'button', className: 'name', onclick: () => change(templates[n]) }, n), remove);
-    }), el('label', { className: 'line' }, keep, 'Reopen the last label next time'));
+// --- saved labels -----------------------------------------------------------------------
+
+const same = (a: Label, b: Label) => JSON.stringify(a) === JSON.stringify(b);
+const savedAs = (l: Label) => Object.keys(templates).find(n => same(templates[n], l));
+const taken = (name: string) => Object.hasOwn(templates, name);
+/** The first line of text on the label, to name it by. */
+const firstLine = () => (blocks(label.root).find(b => b.kind === 'text')?.text ?? '').trim().split('\n')[0].slice(0, 60);
+
+const saveButton = $<HTMLButtonElement>('save'), saveForm = $<HTMLFormElement>('save-form'), saveName = $<HTMLInputElement>('save-name');
+const thumbnail = thumbnails();
+let thumbs = new Map<string, HTMLElement>(); // kept, so that a change to the list does not redraw them all
+let removed: { name: string; label: Label } | null = null; // the last one deleted keeps its place until the list changes again
+
+async function store(name: string, l: Label | null) {
+  const old = templates[name];
+  try {
+    templates = await backend.setTemplate(name, l);
+    removed = l ? null : { name, label: old };
+    showTemplates();
+  } catch (e) { complain(e); }
 }
+
+function showTemplates() {
+  const before = thumbs;
+  thumbs = new Map();
+  const names = [...Object.keys(templates), ...(removed ? [removed.name] : [])].sort((a, b) => a.localeCompare(b));
+  $('saved').replaceChildren(...names.map(name => {
+    if (!taken(name)) return el('div', { className: 'saved gone' }, el('span', {}, 'Deleted'),
+      el('button', { type: 'button', onclick: () => store(name, removed!.label) }, 'Undo'));
+    const saved = templates[name], key = JSON.stringify(saved), drawn = before.get(key);
+    const thumb = drawn?.firstChild && !thumbs.has(key) ? drawn : thumbnail(saved);
+    thumbs.set(key, thumb);
+    const tile = el('button', { type: 'button', className: 'tile', title: name, onclick: () => {
+      const unsaved = savedAs(label) === undefined;
+      change(saved);
+      if (unsaved) say('Undo brings back the label you had.');
+    } }, thumb, el('span', {}, name));
+    const remove = el('button', { type: 'button', className: 'remove', title: `Delete “${name}”`, onclick: async () => {
+      await store(name, null);
+      $('saved').querySelector<HTMLElement>('.gone button')?.focus();
+    } });
+    remove.setAttribute('aria-label', remove.title);
+    remove.innerHTML = TRASH;
+    const item = el('div', { className: 'saved' }, tile, remove);
+    item.dataset.name = name;
+    return item;
+  }));
+  showSaved();
+}
+
+/** Marks the saved label that is open now, if any. */
+function showSaved() {
+  const name = savedAs(label);
+  saveButton.disabled = name !== undefined;
+  saveButton.textContent = name === undefined ? 'Save this label' : `Saved as “${name}”`;
+  if (name !== undefined) closeSave();
+  for (const item of $('saved').querySelectorAll<HTMLElement>('[data-name]'))
+    item.firstElementChild!.setAttribute('aria-pressed', String(same(templates[item.dataset.name!], label)));
+}
+
+function closeSave() { saveForm.hidden = true; saveButton.hidden = false; }
+function showSaveNote() {
+  const name = saveName.value.trim();
+  $('save-go').textContent = taken(name) ? 'Replace' : 'Save';
+  $('save-note').textContent = taken(name) ? `This replaces the saved “${name}”.` : '';
+}
+saveButton.onclick = () => {
+  // Suggest the saved label this one started from, or else a new name.
+  let name = [...past].reverse().map(savedAs).find(n => n !== undefined);
+  if (name === undefined) {
+    const line = firstLine();
+    name = line;
+    for (let n = 2; taken(name); n++) name = `${line} (${n})`;
+  }
+  saveName.value = name;
+  saveForm.hidden = false;
+  saveButton.hidden = true;
+  showSaveNote();
+  saveName.select();
+};
+saveName.oninput = showSaveNote;
+saveForm.onkeydown = e => { if (e.key === 'Escape') { closeSave(); saveButton.focus(); } };
+saveForm.onsubmit = async e => {
+  e.preventDefault();
+  const name = saveName.value.trim();
+  if (!name) return saveName.focus();
+  await store(name, label);
+  $('saved').querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
+};
 
 // --- the top bar ------------------------------------------------------------------------
 
@@ -624,27 +701,18 @@ function download(file: Blob, name: string) {
 $('pdf').onclick = async () => {
   await redraw();
   if (!drawing || drawing.problems.length) return;
-  const text = blocks(label.root).find(b => b.kind === 'text')?.text.trim().split('\n')[0].replace(/[\\/:*?"<>|]/g, '-').slice(0, 60);
+  const text = firstLine().replace(/[\\/:*?"<>|]/g, '-');
   try { download(await toPdf(label, drawing.canvas), `${text || 'label'}.pdf`); } catch (e) { complain(e); }
 };
 
-// --- the app itself: how it looks, and a copy of everything in it ----------------------------
+// --- the app itself: what it keeps, and a copy of everything in it ---------------------------
 
 function showApp() {
-  const root = document.documentElement;
-  const theme = (id: string, name: string) => {
-    const b = el('button', { type: 'button', onclick: () => {
-      root.dataset.theme = id;
-      try { localStorage.setItem('theme', id); } catch { /* storage is blocked: lasts until the page closes */ }
-      showApp();
-    } }, name);
-    b.setAttribute('aria-pressed', String((root.dataset.theme ?? '') === id));
-    return b;
-  };
+  const keep = el('input', { type: 'checkbox', checked: remember, onchange: () => { remember = keep.checked; save(); } });
   const file = $<HTMLInputElement>('backup');
   $('app-panel').replaceChildren(
-    el('h2', {}, 'Theme'), el('div', { className: 'tabs' }, theme('', 'Standard'), theme('slopstrap', 'Slopstrap')),
-    el('h2', {}, 'Backup'),
+    el('h2', {}, 'Your work'),
+    el('label', { className: 'line' }, keep, 'Reopen the last label next time'),
     el('p', { className: 'note' }, STANDALONE ? 'Your labels are kept only in this browser. Export them to keep a copy or to move them.' : 'All your labels and pictures in one file.'),
     el('div', { className: 'line' },
       el('button', { type: 'button', onclick: async () => {
@@ -669,6 +737,42 @@ $('backup').onchange = async () => {
   } catch (e) { complain(e); }
 };
 
+// --- a new version ---------------------------------------------------------------------------
+
+// The page refreshes itself once a newer build is there and nobody is in the
+// middle of something. What only this page knows goes along in sessionStorage.
+type Kept = Omit<State, 'remember'> & { label: Label; selected: string; scope: 'block' | 'label'; copies: string; removed: { name: string; label: Label } | null; caret: number | null; version: string; tries: number };
+let lastTouch = 0, seen = '', leaving = false, tried = { version: '', tries: 0 };
+for (const type of ['pointerdown', 'pointermove', 'keydown', 'input', 'wheel']) addEventListener(type, () => { lastTouch = Date.now(); }, { capture: true, passive: true });
+
+const settingsText = () => $('settings-panel').querySelector('textarea');
+const busy = () => leaving || printing || picking || Date.now() - lastTouch < 4000 || !saveForm.hidden || $<HTMLDialogElement>('picker').open
+  || !!document.querySelector('.menu, .moving') || !!document.activeElement?.matches('header input');
+
+async function checkVersion() {
+  if (busy()) return;
+  const version = await fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : '', () => '');
+  if (!/^[0-9a-z]{1,20}$/.test(version) || version === VERSION || busy()) return;
+  // Only the second time: the server may be about to restart, and then there is no page to load.
+  if (version !== seen) { seen = version; return; }
+  // A cache on the way may keep handing out the old page, so do not go on for ever.
+  const tries = version === tried.version ? tried.tries + 1 : 1;
+  if (tries > 3) return;
+  const text = settingsText();
+  const kept: Kept = { label, past, future, selected, scope, copies: copies.value, removed, caret: text && text === document.activeElement ? text.selectionStart : null, version, tries };
+  try { sessionStorage.setItem('kept', JSON.stringify(kept)); } catch { return; } // no room: wait for a refresh by hand
+  leaving = true; // two reloads at once can trip over each other
+  location.reload();
+}
+
+function takeKept(): Kept | null {
+  try {
+    const kept = sessionStorage.getItem('kept');
+    sessionStorage.removeItem('kept');
+    return kept && JSON.parse(kept);
+  } catch { return null; }
+}
+
 // --- start ----------------------------------------------------------------------------------
 
 try {
@@ -679,10 +783,20 @@ try {
   past = state.past ?? [];
   future = state.future ?? [];
 } catch (e) { complain(e); }
-selected = blocks(label.root)[0].id;
+const kept = takeKept();
+if (kept) {
+  ({ label, past = [], future = [], removed, scope } = kept);
+  copies.value = kept.copies;
+  tried = kept;
+}
+selected = findBlock(label.root, kept?.selected ?? '')?.id ?? blocks(label.root)[0].id;
 showPanels();
 showTemplates();
 showApp();
 showHistory();
 await redraw();
+if (kept && kept.caret !== null) { const text = settingsText(); text?.focus(); text?.setSelectionRange(kept.caret, kept.caret); }
+if (kept?.version === VERSION) say('Refreshed to the new version.');
 checkPrinter();
+setInterval(checkVersion, STANDALONE ? 60000 : 5000);
+document.addEventListener('visibilitychange', checkVersion);

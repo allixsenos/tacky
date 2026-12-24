@@ -9,7 +9,7 @@ Work happens on local `main`, which has everything from `feature/block-editor`. 
 Block editor with text, QR and picture blocks; dividers, dragging with feedback, trash button; 23 frames; negative; Fit; preview pickers; 33 bundled fonts plus stock suggestions; text under QR codes; undo and redo; per-browser label and history; saved labels; roll check and confirmed copies; container; Mac app.
 
 - **Live copy:** http://localhost:5055, started by hand with `nohup ./live.sh > live/server.log 2>&1 &`. It stops when the Mac restarts; starting it at login was offered, not requested. It restarts itself after `npm run live`. Its data is in `~/Library/Application Support/label-maker/labels`, shared with the Mac app.
-- **Mac app:** the latest build is `release/0.1.1`. It lacks text under QR codes, undo, per-browser IDs, drag feedback, PDF, backup and the theme. The current code does package and start correctly. Build a new one when Luka wants it.
+- **Mac app:** the latest build is `release/0.1.1`. It lacks text under QR codes, undo, per-browser IDs, drag feedback, PDF, backup, the theme, drawings of saved labels and refreshing itself. The current code does package and start correctly. Build a new one when Luka wants it.
 - **Container:** last built and checked on 12-23, before most of these features.
 
 ## Finished on 2026-12-24: "this can be just a web app"
@@ -18,7 +18,9 @@ Block editor with text, QR and picture blocks; dividers, dragging with feedback,
 2. **A version without a back end** (`dist/site`, `src/web/browser.ts`): IndexedDB for labels, pictures and undo. `npm run site` serves it at http://localhost:5056. It is not hosted anywhere.
 3. **Export and import** in one JSON file (`src/web/backup.ts`), in every version, because clearing site data deletes everything. It holds the current label, the saved labels and their pictures, not the undo steps. Importing replaces the current label (undo brings it back). A saved label with a name already in use is added as "Name (2)".
 4. **WebUSB printing** with a "Connect printer" button. Safari and Firefox only get the PDF, and say so.
-5. **Slopstrap theme** as an option (`src/web/slopstrap.css`), stored per browser under the localStorage key `theme`. After https://slopstrap.mikelacher.com by Mike Lacher (MIT, credited in the CSS and the README). Visual style only.
+5. **Slopstrap theme** (`src/web/slopstrap.css`). Later that day it became the default and the picker went away; `localStorage.theme = 'standard'` still gives the plain look. After https://slopstrap.mikelacher.com by Mike Lacher (MIT, credited in the CSS and the README). Visual style only.
+
+After the handover, the same day: saved labels as small drawings, with replace, a mark on the open one and undo for a delete; and a page that refreshes itself when a new version is live.
 
 The checklist from before the handover, with how each point was checked:
 

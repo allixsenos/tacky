@@ -12,7 +12,8 @@ dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close();
 
 let drawing: Promise<unknown> = Promise.resolve();
 
-export function openPicker(title: string, groups: Group[], choose: (label: Label) => void, extras: HTMLElement[] = []) {
+/** Makes small drawings of labels, each drawn once it scrolls into view in `root`. */
+export function thumbnails(root: Element | null = null) {
   const watcher = new IntersectionObserver(entries => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
@@ -26,18 +27,26 @@ export function openPicker(title: string, groups: Group[], choose: (label: Label
         await new Promise(requestAnimationFrame);
       }).catch(console.error);
     }
-  }, { root: dialog, rootMargin: '200px' });
-  const labels = new Map<HTMLElement, Label>();
+  }, { root, rootMargin: '200px' });
+  const labels = new WeakMap<HTMLElement, Label>();
+  return (label: Label) => {
+    const thumb = el('div', { className: 'thumb' });
+    labels.set(thumb, label);
+    watcher.observe(thumb);
+    return thumb;
+  };
+}
+
+export function openPicker(title: string, groups: Group[], choose: (label: Label) => void, extras: HTMLElement[] = []) {
+  const thumbnail = thumbnails(dialog);
 
   const body = el('div', { className: 'picker-body' });
   const addGroup = (g: Group) => {
     if (!g.options.length) return;
     const tiles = el('div', { className: 'tiles' }, ...g.options.map(o => {
       const geo = geometry(o.label.roll, o.label.lengthMm, o.label.turned);
-      const thumb = el('div', { className: 'thumb' });
+      const thumb = thumbnail(o.label);
       thumb.style.aspectRatio = `${geo.width} / ${geo.height}`;
-      labels.set(thumb, o.label);
-      watcher.observe(thumb);
       const tile = el('button', { type: 'button', className: 'tile', onclick: () => { dialog.close(); choose(o.label); } }, thumb, el('span', {}, o.name));
       tile.setAttribute('aria-pressed', String(!!o.current));
       return tile;

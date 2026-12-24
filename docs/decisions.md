@@ -32,7 +32,9 @@ The old app lives in `~/dev/brother_ql_app` (http://localhost:5050) and stays as
 - **Suggested fonts, not a million.** Groups Sans, Serif, Mono and Fun: 33 bundled fonts plus good stock macOS, Windows and Linux fonts, only those the computer has. The rest are behind "Show all fonts".
 - **Trash button on the selected block**, instead of a remove button in the panel. Delete and Backspace work too.
 - **Dragging a block explains itself:** the others dim and get borders, the target shows its four sides, the chosen side says what will go there, and a small drawing shows the result. Escape or an interrupted drag changes nothing.
-- **Themes:** Luka wants the look of Slopstrap as an *option*, visual style only ("skip the marketing/copy nonsense"): no joke copy, fake status badges or emoji. The standard look stays the default. The dot next to the printer's name shows its real state.
+- **Saved labels are small drawings, not a list of names** (12-24, after "the saved labels interface is ass"). One Save button, which suggests a name and says so when it would replace a saved label. The open one is marked. Deleting is one click, with Undo in its place.
+- **The page refreshes itself** when a new version is live, but never while someone is working in it.
+- **Themes:** Slopstrap is the default since 12-24, and there is no theme picker; the way to add themes stays. Visual style only ("skip the marketing/copy nonsense"): no joke copy, fake status badges or emoji. The dot next to the printer's name shows its real state.
 
 ## Text and frames
 
@@ -63,7 +65,7 @@ The old app lives in `~/dev/brother_ql_app` (http://localhost:5050) and stays as
 
 ## Daily use
 
-Luka uses the web version at http://localhost:5055 and wants to "just refresh" to get a new version. It runs outside Docker because containers on a Mac cannot reach USB printers.
+Luka uses the web version at http://localhost:5055 and wanted to "just refresh" to get a new version. Since 12-24 the page does that by itself. It runs outside Docker because containers on a Mac cannot reach USB printers.
 
 ## Still open, for Luka
 
