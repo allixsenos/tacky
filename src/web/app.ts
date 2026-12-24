@@ -11,10 +11,13 @@ import { type Drawing, drawLabel, imagesFrom, prepare, type Rect, toBits } from 
 import { el } from './el.ts';
 import { canReadLocalFonts, type Font, localFonts, suggestedFonts } from './fonts.ts';
 import { toPdf } from './pdf.ts';
-import { closePicker, openPicker, type Option, thumbnails } from './picker.ts';
+import { renderChangelog } from './changelog.ts';
+import { closePicker, openDialog, openPicker, type Option, thumbnails } from './picker.ts';
 
 declare const STANDALONE: boolean; // set by build.mjs: no server, everything in the browser
 declare const VERSION: string;     // set by build.mjs: different for every build
+declare const RELEASE: string;     // the version people see, from package.json
+declare const CHANGELOG: string;   // CHANGELOG.md
 const backend: Backend = STANDALONE ? browserBackend() : serverBackend();
 imagesFrom(backend.image);
 
@@ -736,6 +739,9 @@ $('backup').onchange = async () => {
     say('Imported. Undo brings back the label you had.');
   } catch (e) { complain(e); }
 };
+
+$('release').textContent = `Tacky ${RELEASE}`;
+$('release').onclick = () => openDialog('What is new', renderChangelog(CHANGELOG));
 
 // --- a new version ---------------------------------------------------------------------------
 

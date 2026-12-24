@@ -3,7 +3,7 @@
 // to the version with a back end, which prints to a pretend network printer.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -222,6 +222,16 @@ app.whenReady().then(async () => {
   await window.webContents.session.clearStorageData();
   await open();
   await restore(viaServer);
+
+  // The version at the bottom of the sidebar opens the changelog.
+  await run(`
+    const release = document.getElementById('release'), dialog = document.getElementById('picker');
+    if (release.textContent !== 'Tacky ${JSON.parse(readFileSync('package.json', 'utf8')).version}') throw new Error('the version: ' + release.textContent);
+    release.click();
+    const versions = [...dialog.querySelectorAll('h3')].map(h => h.textContent.split(' ')[0]);
+    if (!dialog.open || versions.at(-1) !== '0.1.0' || !versions.includes(release.textContent.slice(6))) throw new Error('the changelog: ' + versions);
+    if (/\\*\\*|\\]\\(|^#/m.test(dialog.innerText)) throw new Error('raw Markdown in the changelog');
+    dialog.close();`);
 
   // Themes last, and never change the label. Without WebUSB there is only the PDF.
   const before = await run(`if (document.documentElement.dataset.theme !== 'slopstrap') throw new Error('the default theme'); localStorage.setItem('theme', 'standard'); return dots();`);

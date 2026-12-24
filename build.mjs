@@ -17,7 +17,7 @@ const licences = [
 for (const outdir of ['dist/web', 'dist/site']) {
   await build({
     ...common, entryPoints: { app: 'src/web/app.ts' }, outdir, format: 'esm', target: 'es2023',
-    define: { STANDALONE: String(outdir === 'dist/site'), VERSION: JSON.stringify(version) },
+    define: { STANDALONE: String(outdir === 'dist/site'), VERSION: JSON.stringify(version), RELEASE: JSON.stringify(pkg.version), CHANGELOG: JSON.stringify(await readFile('CHANGELOG.md', 'utf8')) },
   });
   await build({
     ...common, entryPoints: { app: 'src/web/app.css' }, outdir, assetNames: 'fonts/[name]-[hash]',

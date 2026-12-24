@@ -55,6 +55,7 @@ Node runs the TypeScript directly (type stripping), so only erasable syntax: no 
 
 - `src/web/pdf.ts` writes the PDF by hand from the canvas; `src/web/backup.ts` is export and import, and works with either back end.
 - **New versions:** `build.mjs` puts a `VERSION` in the page and in `version.txt`. `checkVersion()` in `app.ts` compares them and reloads when nobody is busy. What only the page knows goes along in sessionStorage (`Kept`): add to it when you add such state.
+- **The version** at the bottom of the sidebar comes from `package.json` and opens `CHANGELOG.md`, drawn by `changelog.ts`. release-please adds the new entries on top; 0.1.0 was written by hand.
 - **Themes** are CSS only: `data-theme` on `<html>`, `slopstrap` unless localStorage has another `theme`, set before the first paint. There is no picker. `style.css` holds the colours as variables, and `slopstrap.css` overrides them. `--select` is for marks drawn on the label, which is white in every theme. A theme must never change what is drawn on the label.
 
 ## Style

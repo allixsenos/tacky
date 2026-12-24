@@ -58,12 +58,15 @@ export function openPicker(title: string, groups: Group[], choose: (label: Label
   };
   groups.forEach(addGroup);
 
+  openDialog(title, body, extras);
+  body.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
+  return { addGroup };
+}
+export function openDialog(title: string, body: HTMLElement, extras: HTMLElement[] = []) {
   dialog.replaceChildren(
     el('div', { className: 'picker-head' }, el('h2', {}, title), ...extras,
       el('button', { type: 'button', onclick: () => dialog.close() }, 'Close')),
     body);
   if (!dialog.open) dialog.showModal();
-  body.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
-  return { addGroup };
 }
 export const closePicker = () => dialog.close();
