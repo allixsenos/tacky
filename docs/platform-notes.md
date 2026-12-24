@@ -33,9 +33,15 @@ Facts and traps found while building. "Checked" means it was tried here.
 
 ## GitHub Pages
 
-- `dist/site` works there: https, only relative addresses, no back end. Tried on this computer in a `/tacky/` folder with files cached for 10 minutes, as Pages is said to do; not on Pages itself.
+- `dist/site` works there: https, only relative addresses, no back end. Tried on this computer in a `/tacky/` folder with files cached for 10 minutes, as Pages is said to do. The published page works too: on 12-24 it connected to the QL-570 and read its status.
 - All project pages of one account share an address (`name.github.io`), so they share IndexedDB, localStorage and the permission to use the printer. An own domain avoids that.
 - Needs a public repository, or a paid plan for a private one.
+
+## Releases
+
+- Pages set up on an empty repository only lets `master` publish. The rule is under the `github-pages` environment.
+- A tag made with the workflow's own token does not start other workflows, so the container and the Mac app are built in the same workflow as release-please.
+- The container's build stage runs on the building computer's own processor. Only the USB library is fetched for the target (`npm ci --cpu`).
 
 ## Browser storage
 

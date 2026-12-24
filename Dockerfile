@@ -1,10 +1,13 @@
-FROM node:24-slim AS build
+# Runs on the building computer's own processor; only the USB library differs per target.
+FROM --platform=$BUILDPLATFORM node:24-slim AS build
+ARG TARGETARCH
 WORKDIR /app
 COPY package.json package-lock.json ./
 # The desktop shell is not part of the container.
 RUN npm ci --ignore-scripts
 COPY . .
-RUN node build.mjs && npm prune --omit=dev --ignore-scripts
+RUN node build.mjs && rm -rf node_modules \
+ && npm ci --omit=dev --ignore-scripts --os=linux --libc=glibc --cpu=$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "$TARGETARCH")
 
 FROM node:24-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libudev1 && rm -rf /var/lib/apt/lists/*

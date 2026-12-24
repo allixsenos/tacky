@@ -24,9 +24,13 @@ To host it yourself, run `npm run build` and copy `dist/site` to a static file h
 
 ## Web app in a container
 
+Get [`compose.yaml`](compose.yaml), then run this command in the same folder:
+
 ```sh
-docker compose up -d --build   # http://localhost:5055
+docker compose up -d   # http://localhost:5055
 ```
+
+The image is `ghcr.io/allixsenos/tacky`, for Intel and ARM computers. To build it from the source, add `--build`.
 
 The app keeps labels, saved labels and pictures as plain files in `./data`. They stay there after a restart or a new build. Each browser gets a permanent ID and keeps its own label and undo steps. All browsers share the saved labels and pictures.
 
@@ -45,7 +49,15 @@ On a Mac, containers cannot use USB printers. Use `./live.sh` there, and `npm ru
 
 ## Mac app
 
-There is no download yet. `npm run desktop` starts the app, and `npm run package:mac` makes a `.dmg` in `release/`. The app does not have an Apple signature, so macOS shows a warning at the first start.
+Download the `.dmg` from the [latest release](https://github.com/allixsenos/tacky/releases/latest). It is for Macs with Apple silicon.
+
+The app does not have an Apple signature yet, so macOS stops the first start. To allow it:
+
+1. Open the app and close the warning.
+2. Open **System Settings**, then **Privacy & Security**.
+3. Click **Open Anyway** next to the message about Tacky.
+
+From the source, `npm run desktop` starts the app, and `npm run package:mac` makes a `.dmg` in `release/`.
 
 ## Printers
 

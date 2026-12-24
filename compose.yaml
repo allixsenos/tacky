@@ -1,6 +1,7 @@
 services:
   tacky:
-    build: .
+    image: ghcr.io/allixsenos/tacky:latest
+    build: .   # only used with --build, or if the image cannot be fetched
     ports: ["5055:5055"]   # anyone who can reach this port can print
     volumes: ["./data:/data"]   # labels, templates and pictures live here
     restart: unless-stopped

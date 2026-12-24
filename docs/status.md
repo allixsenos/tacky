@@ -9,8 +9,8 @@ Public at https://github.com/allixsenos/tacky since 2026-12-24, MIT. A push to `
 Block editor with text, QR and picture blocks; dividers, dragging with feedback, trash button; 23 frames; negative; Fit; preview pickers; 33 bundled fonts plus stock suggestions; text under QR codes; undo and redo; per-browser label and history; saved labels; roll check and confirmed copies; container; Mac app.
 
 - **Live copy:** http://localhost:5055, started by hand with `nohup ./live.sh > live/server.log 2>&1 &`. It stops when the Mac restarts; starting it at login was offered, not requested. It restarts itself after `npm run live`. Its data is in `~/Library/Application Support/label-maker/labels`, shared with the Mac app.
-- **Mac app:** the latest build is `release/0.1.1`. It lacks text under QR codes, undo, per-browser IDs, drag feedback, PDF, backup, the theme, drawings of saved labels and refreshing itself. The current code does package and start correctly. Build a new one when Luka wants it.
-- **Container:** last built and checked on 12-23, before most of these features.
+- **Mac app:** the latest build is `release/0.1.1`. It lacks text under QR codes, undo, per-browser IDs, drag feedback, PDF, backup, the theme, drawings of saved labels and refreshing itself. Each release has a new `.dmg`, for Apple silicon, without an Apple signature.
+- **Container:** built for Intel and ARM and started on 12-24; the page and the USB library load. Published as `ghcr.io/allixsenos/tacky` with each release.
 
 ## Finished on 2026-12-24: "this can be just a web app"
 
