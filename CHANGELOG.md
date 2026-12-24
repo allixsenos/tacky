@@ -9,39 +9,35 @@
 
 ## 0.1.0 (2026-12-24)
 
-The first version. It did not have a release of its own. This is what Tacky could do when it became public.
+The first version. It went up on the web without a formal release.
 
-### Labels
+### Making labels
 
-* Text, QR code and picture blocks that split the label. Blocks never overlap and always fill the label.
-* **+** buttons that add a block on any side, lines to drag for the size, and blocks to drag to a different place
-* A preview with the exact dots that the printer prints
-* 12 sizes of Brother DK rolls, die-cut and continuous
+* Labels are made of text, QR code and picture blocks. Click **+** on any side of a block to add another, drag the line between two blocks to resize them, or drag a block somewhere else.
+* The preview shows the exact dots that get printed.
+* Works with 12 Brother DK rolls, die-cut and continuous.
+* 33 fonts are included, and you can use the ones on your computer too.
+* Text grows to fill its block unless you pick a size.
+* There are 23 frames, including hearts, vines and a hexagon.
+* Print white on black: just the text, one block or the whole label.
+* QR codes can have a caption.
+* When you pick a font or a frame, you see it on your own label.
 
-### Looks
+### Saving
 
-* 33 fonts in the app, and the fonts on your computer
-* Text that fits itself to its block, or a size that you choose
-* 23 frames, around the text, a block or the whole label
-* Negative: white on black for the text, a block or the whole label
-* Text under a QR code: the content of the code, or your own text
-* Pickers that show your own label with each choice
-
-### Your work
-
-* Undo and redo, 200 steps, also after you close the page
-* Saved labels, shown as small drawings
-* Export and import of all your work in one file
+* Undo goes back 200 steps and still works after you close the page.
+* Saved labels show up as thumbnails.
+* Export everything to one file and import it in another browser.
 
 ### Printing
 
-* USB printing from the page in Chrome and Edge, without a server
-* USB and network printing with the server or the Mac app
-* A check of the roll before each print, and copies that the printer confirms one at a time
-* Save PDF, for all other printers
+* Chrome and Edge can print to a USB printer straight from the page.
+* The server version and the Mac app can also print to a network printer.
+* Over USB, Tacky checks which roll is loaded, then waits for each copy to finish before it sends the next.
+* For any other printer, save a PDF.
 
-### Versions
+### Running it
 
-* A web page without a server, a web app with a server, and a Mac app
-* A page that refreshes itself when there is a new version
-* The Slopstrap look
+* Tacky runs as a web page, in a container or as a Mac app.
+* The page reloads itself when there's a new version.
+* The look is borrowed from [Slopstrap](https://slopstrap.mikelacher.com).
