@@ -34,7 +34,7 @@ Node runs the TypeScript directly (type stripping), so only erasable syntax: no 
 - Labels, undo steps and saved labels already exist on disk. New fields in the label must be optional, or old labels must be converted when loaded.
 - **Publish nothing** (remote, hosting, release) without Luka's explicit go-ahead. There is no remote yet.
 - Do not copy code from `brother_ql_app` (CC BY-NC-SA) or `brother_ql` (GPL). The second may be run as a reference to compare output with.
-- Work on a feature branch, never on `main`. Commit signing stays on.
+- Work directly on local `main` for now (Luka, 2026-12-24). Commit signing stays on.
 - Say plainly what was not tested. Rendering checks are not paper.
 
 ## How it fits together

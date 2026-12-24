@@ -2,7 +2,7 @@
 
 Snapshot of 2026-12-24, written by the session that built the app as it handed over. Update this file whenever something here changes.
 
-Branch `feature/block-editor`, no remote, nothing merged to `main`. `mr register` failed for lack of a remote; run it when there is one.
+Work happens on local `main`, which has everything from `feature/block-editor`. No remote. `mr register` failed for lack of a remote; run it when there is one.
 
 ## Finished and in daily use (up to `8b7285e`)
 
