@@ -1,0 +1,84 @@
+/* A theme after the look of Slopstrap by Mike Lacher (MIT), https://slopstrap.mikelacher.com */
+@property --turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes slop-turn { to { --turn: 360deg; } }
+@keyframes slop-drift { to { transform: translate3d(3%, 4%, 0) scale(1.08); } }
+@keyframes slop-ping { 70%, 100% { box-shadow: 0 0 0 9px #10b98100; } }
+
+[data-theme=slopstrap] {
+  color-scheme: dark;
+  --bench: #030712;
+  --panel: rgb(15 23 42 / .68);
+  --raised: rgb(255 255 255 / .06);
+  --line: rgb(255 255 255 / .13);
+  --ink: #f8fafc;
+  --quiet: #a3b1c6;
+  --mark: #c084fc;
+  --on-mark: #fff;
+  --bad: #fda4af;
+  --select: #9333ea;
+  --gradient: linear-gradient(135deg, #4f46e5, #9333ea 50%, #0e7490);
+  --rainbow: #6366f1, #a855f7, #ec4899, #f59e0b, #10b981, #06b6d4, #6366f1;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 14px;
+
+  body { position: relative; isolation: isolate; overflow-x: hidden; }
+  body::before, body::after { content: ''; position: fixed; z-index: -1; pointer-events: none; }
+  body::before {
+    inset: -10%;
+    background:
+      radial-gradient(circle at 18% 22%, #a855f766, transparent 34%),
+      radial-gradient(circle at 72% 78%, #06b6d44d, transparent 36%),
+      radial-gradient(circle at 60% 12%, #6366f14d, transparent 30%);
+    animation: slop-drift 16s ease-in-out infinite alternate;
+  }
+  body::after {
+    inset: 0;
+    background: linear-gradient(#ffffff0a 1px, transparent 1px) 0 0 / 48px 48px, linear-gradient(90deg, #ffffff0a 1px, transparent 1px) 0 0 / 48px 48px;
+  }
+
+  header, aside { backdrop-filter: blur(16px); }
+  header { position: relative; border-bottom: 0; }
+  header::after { content: ''; position: absolute; inset: auto 0 0; height: 1px; background: linear-gradient(90deg, var(--rainbow)); opacity: .7; }
+  h1 { font: 700 20px/1.2 Inter, sans-serif; letter-spacing: -.03em; background: linear-gradient(90deg, #a5b4fc, #d8b4fe, #67e8f9); background-clip: text; color: transparent; }
+  h2 { font: 700 11px/1.4 'JetBrains Mono', monospace; letter-spacing: .14em; text-transform: uppercase; color: #c4b5fd; }
+
+  button, select, input:not([type=checkbox], [type=range]), textarea { border-radius: 10px; transition: border-color .2s, box-shadow .2s; }
+  option { background: #0b1120; }
+  button:hover:not(:disabled) { box-shadow: 0 0 18px #a855f759; }
+  .primary { border-radius: 99px; padding-inline: 26px; font-weight: 700; }
+  .primary, .tabs [aria-pressed=true] { background: var(--gradient) border-box; border-color: #ffffff40; color: #fff; }
+  .primary:not(:disabled) { box-shadow: 0 0 24px #a855f780, inset 0 1px 0 #ffffff40; }
+  .primary:hover:not(:disabled) { box-shadow: 0 0 38px #a855f7b3, 0 0 70px #06b6d459, inset 0 1px 0 #ffffff40; }
+  .tabs button { border-radius: 10px 0 0 10px; }
+  .tabs button + button { border-radius: 0 10px 10px 0; }
+  input[type=range], input[type=checkbox] { accent-color: #a855f7; }
+
+  #printer { display: flex; align-items: center; gap: 9px; }
+  #printer:not(:empty)::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 0 #10b981b3; animation: slop-ping 1.5s ease-out infinite; }
+  #printer.bad::before { background: #f43f5e; animation: none; }
+
+  #stock { box-shadow: 0 0 70px #a855f759, 0 0 140px #06b6d433; }
+  #stock::before {
+    content: ''; position: absolute; inset: -4px; padding: 3px; border-radius: 13px; pointer-events: none;
+    background: conic-gradient(from var(--turn), var(--rainbow));
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    animation: slop-turn 8s linear infinite;
+  }
+  .add, .trash, .drop, .block, .divider { font-family: inherit; }
+  .block { border-radius: 0; }
+  .block, .block:hover:not(:disabled) { transition: none; }
+  .block:hover:not(.selected) { box-shadow: inset 0 0 0 1px var(--select); }
+  .block.selected, .block.selected:hover { box-shadow: 0 0 0 2px var(--select); }
+  .add, .trash { border-radius: 50%; }
+  .add { background: var(--gradient) border-box; }
+
+  .menu, .result, dialog { background: #0b1120f5; border-color: #a855f773; box-shadow: 0 0 50px #a855f740, 0 12px 40px #0009; }
+  dialog::backdrop { background: #030712b3; backdrop-filter: blur(6px); }
+  .tile { border-radius: 14px; }
+  .tile[aria-pressed=true] { border-color: transparent; box-shadow: 0 0 26px #a855f766; background: linear-gradient(#151c33, #151c33) padding-box, linear-gradient(135deg, #6366f1, #a855f7, #06b6d4) border-box; }
+  .tile .thumb { border-radius: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme=slopstrap] :is(body, #stock, #printer)::before { animation: none !important; }
+}

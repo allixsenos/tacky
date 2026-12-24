@@ -6,9 +6,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Label } from '../shared/label.ts';
-
-/** `past` and `future` are the labels undo and redo go through, nearest last. */
-export type State = { remember: boolean; label: Label | null; past?: Label[]; future?: Label[] };
+import type { State } from '../web/backend.ts';
 
 export class Store {
   readonly dir: string;

@@ -2,7 +2,7 @@
 // server and the desktop app share it.
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { message, type Printer } from './printer.ts';
+import { message, type Printer } from '../shared/printer.ts';
 import type { Font } from '../web/fonts.ts';
 import type { Store } from './store.ts';
 

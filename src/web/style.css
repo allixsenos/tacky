@@ -8,6 +8,7 @@
   --quiet: light-dark(#566067, #a3adb4);
   --mark: light-dark(#1a4fd6, #7fa4ff);
   --on-mark: light-dark(#ffffff, #0d1a3d);
+  --select: #1a4fd6; /* on the label, which is white in every theme */
   --bad: light-dark(#a92314, #ff9c8c);
   font: 500 15px/1.4 Barlow, system-ui, sans-serif;
 }
@@ -41,31 +42,31 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 #bench { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; padding: 40px; min-height: 0; min-width: 0; position: relative; }
 #stock { position: relative; background: #fff; border-radius: 10px; box-shadow: 0 1px 2px #0004, 0 10px 28px #0003; touch-action: none; }
 #sheet { position: absolute; }
-#sheet.whole { box-shadow: 0 0 0 2px #1a4fd6; }
+#sheet.whole { box-shadow: 0 0 0 2px var(--select); }
 #sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #message { min-height: 22px; text-align: center; max-width: 60ch; }
 #message.bad { color: var(--bad); }
 
 .block { position: absolute; background: none; border: 0; border-radius: 0; padding: 0; cursor: grab; }
-.block:hover { box-shadow: inset 0 0 0 1px #1a4fd699; }
-.block.selected { box-shadow: 0 0 0 2px #1a4fd6; z-index: 1; }
+.block:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--select) 60%, transparent); }
+.block.selected { box-shadow: 0 0 0 2px var(--select); z-index: 1; }
 .block:focus-visible { outline-offset: 4px; }
 .block .hint { position: absolute; inset: 0; display: grid; place-content: center; color: #566067; background: repeating-linear-gradient(135deg, #eef1f3 0 10px, #e1e6e9 10px 20px); font-size: 14px; }
 .divider { position: absolute; z-index: 2; touch-action: none; }
-.divider::after { content: ''; position: absolute; background: #1a4fd6; opacity: 0; }
+.divider::after { content: ''; position: absolute; background: var(--select); opacity: 0; }
 .divider:hover::after, .divider.active::after { opacity: 1; }
 .divider.row { width: 14px; translate: -7px; cursor: col-resize; }
 .divider.row::after { inset: 0 6px; }
 .divider.col { height: 14px; translate: 0 -7px; cursor: row-resize; }
 .divider.col::after { inset: 6px 0; }
-.add { position: absolute; z-index: 3; width: 28px; height: 28px; padding: 0; border-radius: 50%; translate: -50% -50%; background: #1a4fd6; border: 2px solid #fff; color: #fff; font: 600 18px/1 Barlow, sans-serif; }
+.add { position: absolute; z-index: 3; width: 28px; height: 28px; padding: 0; border-radius: 50%; translate: -50% -50%; background: var(--select); border: 2px solid #fff; color: #fff; font: 600 18px/1 Barlow, sans-serif; }
 .trash { position: absolute; z-index: 3; width: 28px; height: 28px; padding: 5px; border-radius: 50%; translate: -50% -50%; background: #b3261a; border: 2px solid #fff; color: #fff; }
 .trash:hover { border-color: #fff !important; background: #8f1c12; }
 .moving, .moving * { cursor: grabbing !important; }
 .moving .add, .moving .trash, .moving .divider, .moving .menu { display: none; }
-.moving .block:not(.selected) { background: #ffffffb8; box-shadow: inset 0 0 0 2px #1a4fd6; }
-.moving .block.target { --edge: #1a4fd6 calc(50% - .75px) calc(50% + .75px), transparent calc(50% + .75px); background: linear-gradient(to top right, transparent calc(50% - .75px), var(--edge)), linear-gradient(to bottom right, transparent calc(50% - .75px), var(--edge)), #ffffffb8; }
-.drop { position: absolute; z-index: 4; display: grid; place-content: center; text-align: center; background: #1a4fd6e6; color: #fff; pointer-events: none; overflow: hidden; }
+.moving .block:not(.selected) { background: #ffffffb8; box-shadow: inset 0 0 0 2px var(--select); }
+.moving .block.target { --edge: var(--select) calc(50% - .75px) calc(50% + .75px), transparent calc(50% + .75px); background: linear-gradient(to top right, transparent calc(50% - .75px), var(--edge)), linear-gradient(to bottom right, transparent calc(50% - .75px), var(--edge)), #ffffffb8; }
+.drop { position: absolute; z-index: 4; display: grid; place-content: center; text-align: center; background: color-mix(in srgb, var(--select) 90%, transparent); color: #fff; pointer-events: none; overflow: hidden; }
 .result { position: absolute; z-index: 5; bottom: 14px; display: grid; justify-items: center; gap: 6px; padding: 8px 12px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 20px #0004; pointer-events: none; }
 .result span { color: var(--quiet); }
 .result canvas { display: block; max-width: 280px; max-height: 120px; border: 1px solid #c1c8cc; }

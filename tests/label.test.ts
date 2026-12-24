@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createHandler } from '../src/server/handler.ts';
-import type { Printer } from '../src/server/printer.ts';
+import type { Printer } from '../src/shared/printer.ts';
 import { Store } from '../src/server/store.ts';
 import { blocks, moveBlock, newLabel, place, qrBlock, removeBlock, replaceBlock, setRatio, type Split, textBlock } from '../src/shared/label.ts';
 import { geometry } from '../src/shared/rolls.ts';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { encodeLabel, MODELS, parseStatus } from '../src/server/raster.ts';
+import { encodeLabel, MODELS, parseStatus } from '../src/shared/raster.ts';
 import { getRoll, isContinuous } from '../src/shared/rolls.ts';
 
 // SHA-256 of the dot data an independent encoder (brother_ql) makes from the

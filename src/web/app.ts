@@ -3,12 +3,19 @@ import {
   type Node, place, qrBlock, removeBlock, replaceBlock, setRatio, type Side, textBlock,
 } from '../shared/label.ts';
 import { DOTS_PER_MM, FEED, geometry, getRoll, isContinuous, MIN_LINES, ROLLS } from '../shared/rolls.ts';
-import type { PrinterState } from '../server/printer.ts';
-import type { State } from '../server/store.ts';
-import { type Drawing, drawLabel, prepare, type Rect, toBits } from './draw.ts';
+import type { PrinterState } from '../shared/printer.ts';
+import { type Backend, serverBackend, type State, type Templates } from './backend.ts';
+import { exportAll, importAll } from './backup.ts';
+import { browserBackend } from './browser.ts';
+import { type Drawing, drawLabel, imagesFrom, prepare, type Rect, toBits } from './draw.ts';
 import { el } from './el.ts';
 import { canReadLocalFonts, type Font, localFonts, suggestedFonts } from './fonts.ts';
+import { toPdf } from './pdf.ts';
 import { closePicker, openPicker, type Option } from './picker.ts';
+
+declare const STANDALONE: boolean; // set by build.mjs: no server, everything in the browser
+const backend: Backend = STANDALONE ? browserBackend() : serverBackend();
+imagesFrom(backend.image);
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const bench = $('bench'), stock = $('stock'), sheet = $('sheet'), messageLine = $('message');
@@ -18,35 +25,11 @@ let label: Label = newLabel();
 let selected = label.root.kind === 'split' ? '' : label.root.id;
 let scope: 'block' | 'label' = 'block'; // what the side panel is about
 let remember = true;
-let templates: Record<string, Label> = {};
+let templates: Templates = {};
 let drawing: Drawing | null = null;
 let printer: PrinterState = { connected: false };
 let printing = false;
 let past: Label[] = [], future: Label[] = [];
-
-// --- talking to the back end ----------------------------------------------------
-
-/** This browser's (or app's) permanent ID. Its label and undo steps are kept
- *  under it; saved labels and pictures are shared by everyone. */
-const editor = (() => {
-  const fresh = () => [...crypto.getRandomValues(new Uint8Array(16))].map(n => n.toString(16).padStart(2, '0')).join('');
-  try {
-    const id = localStorage.getItem('editor') ?? fresh();
-    localStorage.setItem('editor', id);
-    return id;
-  } catch { return fresh(); } // storage is blocked: lasts until the page closes
-})();
-
-async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const raw = body instanceof Blob;
-  const res = await fetch(url, {
-    method, headers: { 'x-label-maker': editor, ...(raw ? {} : { 'content-type': 'application/json' }) },
-    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({ error: `The app answered with an error (${res.status}).` }));
-  if (!res.ok) throw new Error(data.error);
-  return data as T;
-}
 
 function say(text: string, bad = false) {
   messageLine.textContent = text;
@@ -68,7 +51,7 @@ let saveTimer = 0;
 function save() {
   tabs.postMessage({ remember, label, past, future } satisfies State);
   clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => call('PUT', '/state', { remember, label, past, future } satisfies State).catch(complain), 400);
+  saveTimer = window.setTimeout(() => backend.setState({ remember, label, past, future }).catch(complain), 400);
 }
 
 // --- changing the label -----------------------------------------------------------
@@ -178,7 +161,7 @@ async function uploadImage(): Promise<string | null> {
     c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
     const png = await new Promise<Blob | null>(done => c.toBlob(done, 'image/png'));
     if (!png) throw new Error('That picture could not be read.');
-    return (await call<{ id: string }>('POST', '/images', png)).id;
+    return await backend.addImage(png);
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -510,6 +493,7 @@ function showNotes() {
   const note = $('block-note'), problem = drawing.problems.find(here);
   note.textContent = (problem ?? drawing.notes.find(here))?.text ?? '';
   note.classList.toggle('bad', !!problem);
+  $<HTMLButtonElement>('pdf').disabled = drawing.problems.length > 0;
   printButton.disabled = printing || drawing.problems.length > 0;
   printButton.title = drawing.problems[0]?.text ?? '';
 }
@@ -563,7 +547,7 @@ function showTemplates() {
   const name = el('input', { placeholder: 'Name', maxLength: 80 });
   name.setAttribute('aria-label', 'Template name');
   const store = async (n: string, l: Label | null) => {
-    try { templates = await call('PUT', '/templates', { name: n, label: l }); showTemplates(); } catch (e) { complain(e); }
+    try { templates = await backend.setTemplate(n, l); showTemplates(); } catch (e) { complain(e); }
   };
   $('template-panel').replaceChildren(el('h2', {}, 'Saved labels'),
     el('form', { className: 'line', onsubmit: (e: SubmitEvent) => { e.preventDefault(); if (name.value.trim()) store(name.value, label); else name.focus(); } },
@@ -587,14 +571,27 @@ $('length').oninput = () => {
 };
 $('turn').onclick = () => change({ ...label, turned: !label.turned });
 
+const canPrint = !STANDALONE || !!backend.connect;
+printButton.hidden = $('copies-field').hidden = !canPrint;
+$('pdf').classList.toggle('primary', !canPrint);
+$('connect').onclick = async () => {
+  try { await backend.connect!(); } catch (e) { complain(e); }
+  checkPrinter();
+};
+
 function showPrinter() {
+  $('connect').hidden = !backend.connect || printer.connected;
+  if (!canPrint) {
+    $('printer').textContent = isSecureContext ? 'To print from here, use Chrome or Edge' : 'To print from here, open this page over https';
+    return;
+  }
   const line = $('printer'), roll = printer.roll && printer.roll !== label.roll ? getRoll(printer.roll) : null;
   line.classList.toggle('bad', !printer.connected);
-  line.textContent = printer.fault ? `${printer.model}: ${printer.fault}` : !printer.connected ? 'No printer found' : roll ? `${printer.model} has ${roll.name}` : `${printer.model} ready`;
+  line.textContent = printer.fault ? `${printer.model}: ${printer.fault}` : !printer.connected ? backend.connect ? '' : 'No printer found' : roll ? `${printer.model} has ${roll.name}` : `${printer.model} ready`;
 }
 async function checkPrinter() {
   if (document.hidden || printing) return;
-  try { printer = await call('GET', '/printer'); } catch { printer = { connected: false }; }
+  try { printer = await backend.printer(); } catch { printer = { connected: false }; }
   showPrinter();
 }
 setInterval(checkPrinter, 5000);
@@ -608,10 +605,8 @@ printButton.onclick = async () => {
   say('Printing…');
   try {
     const { width, height, bits } = toBits(label, drawing.canvas);
-    let binary = '';
-    for (let i = 0; i < bits.length; i += 8192) binary += String.fromCharCode(...bits.subarray(i, i + 8192));
     const count = Math.min(100, Math.max(1, Math.floor(Number(copies.value)) || 1));
-    const done = await call<{ printed: number; confirmed: boolean }>('POST', '/print', { roll: label.roll, width, height, bits: btoa(binary), copies: count });
+    const done = await backend.print(label.roll, { width, height, bits }, count);
     const what = done.printed === 1 ? '1 label' : `${done.printed} labels`;
     say(done.confirmed ? `Printed ${what}.` : `Sent ${what} to the printer.`);
   } catch (e) { complain(e); }
@@ -620,10 +615,64 @@ printButton.onclick = async () => {
   checkPrinter();
 };
 
+function download(file: Blob, name: string) {
+  const link = el('a', { href: URL.createObjectURL(file), download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+$('pdf').onclick = async () => {
+  await redraw();
+  if (!drawing || drawing.problems.length) return;
+  const text = blocks(label.root).find(b => b.kind === 'text')?.text.trim().split('\n')[0].replace(/[\\/:*?"<>|]/g, '-').slice(0, 60);
+  try { download(await toPdf(label, drawing.canvas), `${text || 'label'}.pdf`); } catch (e) { complain(e); }
+};
+
+// --- the app itself: how it looks, and a copy of everything in it ----------------------------
+
+function showApp() {
+  const root = document.documentElement;
+  const theme = (id: string, name: string) => {
+    const b = el('button', { type: 'button', onclick: () => {
+      root.dataset.theme = id;
+      try { localStorage.setItem('theme', id); } catch { /* storage is blocked: lasts until the page closes */ }
+      showApp();
+    } }, name);
+    b.setAttribute('aria-pressed', String((root.dataset.theme ?? '') === id));
+    return b;
+  };
+  const file = $<HTMLInputElement>('backup');
+  $('app-panel').replaceChildren(
+    el('h2', {}, 'Theme'), el('div', { className: 'tabs' }, theme('', 'Standard'), theme('slopstrap', 'Slopstrap')),
+    el('h2', {}, 'Backup'),
+    el('p', { className: 'note' }, STANDALONE ? 'Your labels are kept only in this browser. Export them to keep a copy or to move them.' : 'All your labels and pictures in one file.'),
+    el('div', { className: 'line' },
+      el('button', { type: 'button', onclick: async () => {
+        try { download(await exportAll(backend, label, templates), 'label-maker-backup.json'); } catch (e) { complain(e); }
+      } }, 'Export'),
+      el('button', { type: 'button', onclick: () => file.click() }, 'Import')));
+}
+$('backup').onchange = async () => {
+  const input = $<HTMLInputElement>('backup'), file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    const got = await importAll(backend, file);
+    for (const [name, l] of Object.entries(got.templates)) {
+      let free = name;
+      for (let n = 2; templates[free] && JSON.stringify(templates[free]) !== JSON.stringify(l); n++) free = `${name} (${n})`;
+      templates = await backend.setTemplate(free, l);
+    }
+    change(got.label);
+    showTemplates();
+    say('Imported. Undo brings back the label you had.');
+  } catch (e) { complain(e); }
+};
+
 // --- start ----------------------------------------------------------------------------------
 
 try {
-  const [state, saved] = await Promise.all([call<State>('GET', '/state'), call<Record<string, Label>>('GET', '/templates')]);
+  const [state, saved] = await Promise.all([backend.state(), backend.templates()]);
   remember = state.remember;
   templates = saved;
   if (state.label) label = state.label;
@@ -633,6 +682,7 @@ try {
 selected = blocks(label.root)[0].id;
 showPanels();
 showTemplates();
+showApp();
 showHistory();
 await redraw();
 checkPrinter();

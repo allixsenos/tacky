@@ -1,0 +1,67 @@
+// Where labels are kept and how they are printed. The page works with either
+// of two: the app's server, or the browser alone.
+import type { Label } from '../shared/label.ts';
+import type { PrinterState, PrintResult } from '../shared/printer.ts';
+import type { Bitmap } from '../shared/raster.ts';
+
+/** `past` and `future` are the labels undo and redo go through, nearest last. */
+export type State = { remember: boolean; label: Label | null; past?: Label[]; future?: Label[] };
+export type Templates = Record<string, Label>;
+
+export type Backend = {
+  state(): Promise<State>;
+  setState(s: State): Promise<unknown>;
+  templates(): Promise<Templates>;
+  setTemplate(name: string, label: Label | null): Promise<Templates>;
+  addImage(png: Blob): Promise<string>;
+  image(id: string): Promise<Blob>;
+  printer(): Promise<PrinterState>;
+  print(roll: string, image: Bitmap, copies: number): Promise<PrintResult>;
+  /** Browser only: asks the person to pick a printer. Missing if it cannot print. */
+  connect?: () => Promise<void>;
+};
+
+/** This browser's (or app's) permanent ID. Its label and undo steps are kept
+ *  under it; saved labels and pictures are shared by everyone. */
+function editorId() {
+  const fresh = () => [...crypto.getRandomValues(new Uint8Array(16))].map(n => n.toString(16).padStart(2, '0')).join('');
+  try {
+    const id = localStorage.getItem('editor') ?? fresh();
+    localStorage.setItem('editor', id);
+    return id;
+  } catch { return fresh(); } // storage is blocked: lasts until the page closes
+}
+
+export function serverBackend(): Backend {
+  const editor = editorId();
+  async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+    const raw = body instanceof Blob;
+    const res = await fetch(url, {
+      method, headers: { 'x-label-maker': editor, ...(raw ? {} : { 'content-type': 'application/json' }) },
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({ error: `The app answered with an error (${res.status}).` }));
+    if (!res.ok) throw new Error(data.error);
+    return data as T;
+  }
+  return {
+    state: () => call('GET', '/state'),
+    setState: s => call('PUT', '/state', s),
+    templates: () => call('GET', '/templates'),
+    setTemplate: (name, label) => call('PUT', '/templates', { name, label }),
+    addImage: async png => (await call<{ id: string }>('POST', '/images', png)).id,
+    async image(id) {
+      const res = await fetch(`/images/${id}`);
+      if (!res.ok) throw new Error('The image file is missing.');
+      return res.blob();
+    },
+    printer: () => call('GET', '/printer'),
+    print: (roll, { width, height, bits }, copies) => call('POST', '/print', { roll, width, height, bits: toBase64(bits), copies }),
+  };
+}
+
+export function toBase64(bytes: Uint8Array) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(binary);
+}

@@ -8,12 +8,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { createHandler } from './handler.ts';
-import { message, Printer } from './printer.ts';
+import { message, Printer } from '../shared/printer.ts';
+import { finder } from './links.ts';
 import { Store } from './store.ts';
 
 const { PORT = '5055', HOST = '127.0.0.1', LABEL_PRINTER, LABEL_PRINTER_MODEL } = process.env;
 const data = process.env.LABEL_DATA || path.join(os.homedir(), '.local/share/label-maker');
-const handle = createHandler(path.join(import.meta.dirname, 'web'), new Store(data), new Printer(LABEL_PRINTER, LABEL_PRINTER_MODEL));
+const handle = createHandler(path.join(import.meta.dirname, 'web'), new Store(data), new Printer(finder(LABEL_PRINTER, LABEL_PRINTER_MODEL)));
 
 http.createServer(async (req, res) => {
   try {

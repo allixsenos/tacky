@@ -3,7 +3,8 @@
 import path from 'node:path';
 import { app, BrowserWindow, protocol, session, shell } from 'electron';
 import { createHandler } from '../server/handler.ts';
-import { Printer } from '../server/printer.ts';
+import { finder } from '../server/links.ts';
+import { Printer } from '../shared/printer.ts';
 import { Store } from '../server/store.ts';
 import { macFonts } from './fonts.ts';
 
@@ -28,7 +29,7 @@ app.on('activate', () => { if (!window) open(); });
 app.whenReady().then(() => {
   const { LABEL_PRINTER, LABEL_PRINTER_MODEL } = process.env;
   const data = process.env.LABEL_DATA || path.join(app.getPath('userData'), 'labels');
-  const handle = createHandler(path.join(import.meta.dirname, 'web'), new Store(data), new Printer(LABEL_PRINTER, LABEL_PRINTER_MODEL),
+  const handle = createHandler(path.join(import.meta.dirname, 'web'), new Store(data), new Printer(finder(LABEL_PRINTER, LABEL_PRINTER_MODEL)),
     process.platform === 'darwin' ? macFonts : undefined);
   protocol.handle('app', handle);
   // The page needs no browser permissions.

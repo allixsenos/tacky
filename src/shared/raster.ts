@@ -1,5 +1,5 @@
 // Brother's QL raster language, from their "Raster Command Reference".
-import { FEED, getRoll, isContinuous, MAX_LINES, MIN_LINES } from '../shared/rolls.ts';
+import { FEED, getRoll, isContinuous, MAX_LINES, MIN_LINES } from './rolls.ts';
 
 export type Model = { name: string; productId: number; cutter: boolean; switchMode: boolean; resetBytes: number };
 const model = (name: string, productId: number, o: Partial<Model> = {}): Model =>

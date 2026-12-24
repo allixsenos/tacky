@@ -26,12 +26,13 @@ qrcode.stringToBytes = text => [...new TextEncoder().encode(text)];
 
 const images = new Map<string, HTMLImageElement>();
 const missing = new Set<string>();
+let fetchImage = (_id: string): Promise<Blob> => Promise.reject(new Error('No images here'));
+export const imagesFrom = (source: typeof fetchImage) => { fetchImage = source; };
 
 async function loadImage(id: string) {
   if (images.has(id) || missing.has(id)) return;
   const img = new Image();
-  img.src = `/images/${id}`;
-  try { await img.decode(); images.set(id, img); } catch { missing.add(id); }
+  try { img.src = URL.createObjectURL(await fetchImage(id)); await img.decode(); images.set(id, img); } catch { missing.add(id); }
 }
 
 /** Loads the fonts and images a label needs; call before drawLabel. */

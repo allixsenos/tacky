@@ -54,9 +54,11 @@
   "scripts": {
     "build": "tsc && node build.mjs",
     "start": "npm run build && node dist/main.mjs",
+    "site": "npm run build && node site.mjs",
     "desktop": "npm run build && electron .",
     "test": "node --test tests/*.test.ts",
     "test:render": "electron tests/render.mjs",
+    "test:site": "npm run build && electron tests/site.mjs",
     "package:mac": "npm run build && electron-builder --mac",
     "live": "npm run build && mkdir -p live && cp -R dist/. live/"
   },
@@ -68,6 +70,7 @@
     "productName": "Label Maker",
     "files": [
       "dist/**",
+      "!dist/site/**",
       "package.json",
       "!node_modules/@node-usb/usb-{linux,win32}*/**"
     ],
