@@ -1,0 +1,50 @@
+# Weekly, in a few pull requests instead of one per package. A new version waits
+# a week first, so that a broken or malicious one is likely found before we get it.
+# Security updates do not wait.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: fix # used at run time, so release-please makes a release for it
+      # Not right for Electron, which is inside the Mac app, and the fonts: npm
+      # counts them as development. Merge those as "fix", or no release gets them.
+      prefix-development: chore
+      include: scope
+    groups:
+      fonts:
+        patterns: ["@fontsource/*"]
+      development:
+        dependency-type: development
+        exclude-patterns: ["@fontsource/*", electron]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: fix
+      include: scope
+    ignore:
+      # Move to the next long-term version of Node by hand.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
