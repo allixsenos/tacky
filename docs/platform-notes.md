@@ -12,7 +12,8 @@ Facts and traps found while building. "Checked" means it was tried here.
 - Status is a 32-byte packet starting `80 20`. Bytes 8 and 9 are faults, 10 and 17 the roll's width and length in mm (length 0 is continuous), 18 the kind of message.
 - **An empty read is normal** while the printer thinks. Keep reading until a deadline.
 - A finished label is confirmed when a "printed" message has arrived *and* the printer reports it is ready again.
-- Network printers (port 9100) are treated as write-only: "sent", never "confirmed".
+- Network printers (port 9100) are treated as write-only: "sent", never "confirmed", and "on the network", never "ready". A job that gets nowhere for a minute is given up.
+- A USB printer that does not answer the status question gets no label.
 - Large black areas are hard on the thermal head, and thermal paper fades in sunlight.
 
 ## USB from Node
@@ -27,7 +28,7 @@ Facts and traps found while building. "Checked" means it was tried here.
 - Chrome and Edge only. Needs https or localhost (on plain http `navigator.usb` does not exist, so the page says to use https), and `requestDevice()` needs a click. Afterwards `getDevices()` returns the printer without asking.
 - Windows: Brother's driver usually holds the printer, so expect it to fail. Linux: the kernel driver may do the same. Safari and Firefox do not have WebUSB. The PDF is the way out in all these cases.
 - `transferIn()` cannot be given a timeout or cancelled. Reuse a read that is still waiting instead of starting another, or the reply goes to the abandoned one. Closing the device rejects it. `transferOut()` can hang the same way if the printer stops taking data, so `browser.ts` gives it 20 seconds.
-- Only one program can hold the printer. We open it only for a print or a status request and close it again. Every version looks for the printer every 5 seconds, but asks for its status only when it is newly found, so two copies rarely meet.
+- Only one program can hold the printer. We open it only for a print or a status request and close it again. Every version looks for the printer every 5 seconds, but asks for its status only when it is newly found or something was wrong with it, so two copies rarely meet.
 - `requestDevice()` throws `NotFoundError` when the person closes the chooser. That is not an error to show.
 - A web page cannot open a raw network connection, so network printers always need the back end.
 
@@ -48,6 +49,7 @@ Facts and traps found while building. "Checked" means it was tried here.
 
 - IndexedDB stores pictures as Blobs directly; no base64 needed. One table with named values is enough: `state`, `templates`, `image <id>`.
 - Browsers may clear a site's storage when space is short, and Safari does it after a week without a visit. `navigator.storage.persist()` asks them not to. Firefox shows a question for it, so it is asked once per visit, on the first save.
+- A page that closes cannot wait for IndexedDB or the server: the write may never happen. `localStorage` writes at once, so `app.ts` leaves what is not stored yet there, under `unsaved` and a name for each page, and the next start takes the newest if nothing newer (`at`) is stored. Also checked in the Mac app, by closing its window and by quitting.
 - Storage belongs to the exact address, port included. `localhost:5055` and `localhost:5056` share nothing.
 
 ## PDF

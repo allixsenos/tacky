@@ -31,8 +31,13 @@ jobs:
     permissions:
       contents: read
       packages: write
+    concurrency: # one at a time, and none is skipped
+      group: container
+      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag }} # what was released, not what was pushed; empty by hand
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -40,13 +45,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # An older release that is built late must not become `latest` again.
+      - id: newest
+        if: needs.release-please.outputs.created == 'true'
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: ${{ needs.release-please.outputs.created == 'true' }}
           tags: |
-            ghcr.io/${{ github.repository }}:latest
+            ${{ steps.newest.outputs.tag == needs.release-please.outputs.tag && format('ghcr.io/{0}:latest', github.repository) || '' }}
             ghcr.io/${{ github.repository }}:${{ needs.release-please.outputs.version || 'test' }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
@@ -61,6 +74,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag }} # what was released, not what was pushed; empty by hand
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24

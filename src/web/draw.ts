@@ -1,7 +1,7 @@
 // Draws a label at printer resolution. The editor shows this same canvas, so
 // the preview is the print.
 import qrcode from 'qrcode-generator';
-import type { Block, FrameStyle, ImageBlock, Label, Node, QrBlock, TextBlock } from '../shared/label.ts';
+import type { Block, ImageBlock, Label, Node, QrBlock, TextBlock } from '../shared/label.ts';
 import { blocks } from '../shared/label.ts';
 import { geometry } from '../shared/rolls.ts';
 import { hasFont } from './fonts.ts';
@@ -11,9 +11,9 @@ export type Rect = { x: number; y: number; w: number; h: number };
 export type Drawing = {
   canvas: HTMLCanvasElement;
   boxes: Map<string, Rect>;
-  splits: { path: string; dir: 'row' | 'col'; area: Rect; at: number }[];
+  splits: { path: string; dir: 'row' | 'col'; ratio: number; area: Rect; at: number }[];
   textSizes: Map<string, number>;
-  problems: { id: string; text: string }[]; // stop printing
+  problems: { id: string; text: string }[]; // stop printing; without an id it is about the label
   notes: { id: string; text: string }[];    // worth knowing
 };
 
@@ -25,14 +25,18 @@ qrcode.stringToBytes = text => [...new TextEncoder().encode(text)];
 // --- things that load asynchronously -----------------------------------------
 
 const images = new Map<string, HTMLImageElement>();
-const missing = new Set<string>();
-let fetchImage = (_id: string): Promise<Blob> => Promise.reject(new Error('No images here'));
+let fetchImage = (_id: string): Promise<Blob | null> => Promise.resolve(null);
 export const imagesFrom = (source: typeof fetchImage) => { fetchImage = source; };
 
 async function loadImage(id: string) {
-  if (images.has(id) || missing.has(id)) return;
-  const img = new Image();
-  try { img.src = URL.createObjectURL(await fetchImage(id)); await img.decode(); images.set(id, img); } catch { missing.add(id); }
+  if (images.has(id)) return;
+  try {
+    const png = await fetchImage(id), img = new Image();
+    if (!png) return;
+    const url = img.src = URL.createObjectURL(png);
+    try { await img.decode(); } finally { URL.revokeObjectURL(url); }
+    images.set(id, img);
+  } catch {} // counts as missing now, and the next drawing tries again
 }
 
 /** Loads the fonts and images a label needs; call before drawLabel. */
@@ -60,29 +64,42 @@ export function drawLabel(label: Label): Drawing {
   let area: Rect = { x: 0, y: 0, w: geo.width, h: geo.height };
   if (label.frame !== 'none') {
     const e = 3, m = frameMargins(label.frame, geo.height - 2 * e);
-    drawFrame(ctx, label.frame, e, e, geo.width - 2 * e, geo.height - 2 * e, ink, paper);
     // Blocks pad themselves, so the frame margin can give that much back.
     const gap = (n: number) => e + Math.max(0, n - PAD);
-    area = { x: gap(m.l), y: gap(m.t), w: geo.width - gap(m.l) - gap(m.r), h: geo.height - gap(m.t) - gap(m.b) };
+    const inside = { x: gap(m.l), y: gap(m.t), w: geo.width - gap(m.l) - gap(m.r), h: geo.height - gap(m.t) - gap(m.b) };
+    if (Math.min(inside.w, inside.h) < 2 * PAD + MIN_TEXT) out.problems.push({ id: '', text: 'This frame leaves no room on this label. Choose another one.' });
+    else {
+      drawFrame(ctx, label.frame, e, e, geo.width - 2 * e, geo.height - 2 * e, ink, paper);
+      area = inside;
+    }
   }
 
+  const all: [Block, Rect][] = [];
   const walk = (n: Node, r: Rect, path: string) => {
     if (n.kind === 'split') {
       const row = n.dir === 'row', cut = Math.round((row ? r.w : r.h) * n.ratio);
-      out.splits.push({ path, dir: n.dir, area: r, at: (row ? r.x : r.y) + cut });
+      out.splits.push({ path, dir: n.dir, ratio: n.ratio, area: r, at: (row ? r.x : r.y) + cut });
       walk(n.a, row ? { ...r, w: cut } : { ...r, h: cut }, path + 'a');
       walk(n.b, row ? { ...r, x: r.x + cut, w: r.w - cut } : { ...r, y: r.y + cut, h: r.h - cut }, path + 'b');
       return;
     }
     out.boxes.set(n.id, r);
+    all.push([n, r]);
+  };
+  walk(label.root, area, '');
+  for (const [n, r] of all) {
     ctx.save();
     ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
     if (n.kind === 'text') drawText(ctx, n, r, label, out);
-    else if (n.kind === 'qr') drawQr(ctx, n, r, label, out);
+    else if (n.kind === 'qr') {
+      // Always black on white, with a white border so scanners find the edge. Next
+      // to black it needs the full 4 squares; on white paper 2 are enough.
+      const black = label.negative || label.frame !== 'none' || all.some(([b, o]) => touch(o, r) && maybeBlack(b));
+      drawQr(ctx, n, r, black ? 4 : 2, label, out);
+    }
     else drawImageBlock(ctx, n, r, label, out);
     ctx.restore();
-  };
-  walk(label.root, area, '');
+  }
   toBlackAndWhite(ctx, geo.width, geo.height);
   return out;
 }
@@ -92,6 +109,11 @@ function toBlackAndWhite(ctx: CanvasRenderingContext2D, w: number, h: number) {
   for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = d[i] < 128 ? 0 : 255;
   ctx.putImageData(px, 0, 0);
 }
+
+// Sides that meet can differ a little, because a frame leaves broken numbers.
+const touch = (a: Rect, b: Rect) => a.x < b.x + b.w + 1 && b.x < a.x + a.w + 1 && a.y < b.y + b.h + 1 && b.y < a.y + a.h + 1;
+/** Whether a block can have more black at its edge than plain text. */
+const maybeBlack = (b: Block) => b.kind === 'image' || b.kind === 'text' && (b.negative !== 'off' || b.frame !== 'none');
 
 const inset = (r: Rect, n: number): Rect => ({ x: r.x + n, y: r.y + n, w: Math.max(1, r.w - 2 * n), h: Math.max(1, r.h - 2 * n) });
 
@@ -228,14 +250,11 @@ function makeQr(data: string) {
   return qr;
 }
 
-function drawQr(ctx: CanvasRenderingContext2D, b: QrBlock, r: Rect, label: Label, out: Drawing) {
+function drawQr(ctx: CanvasRenderingContext2D, b: QrBlock, r: Rect, quiet: number, label: Label, out: Drawing) {
   if (!b.data.trim()) { out.problems.push({ id: b.id, text: 'The QR code is empty.' }); return; }
   let qr;
   try { qr = makeQr(b.data); } catch { out.problems.push({ id: b.id, text: 'That is too much text for a QR code.' }); return; }
   const n = qr.getModuleCount();
-  // Always black on white, with a white border so scanners find the edge. Next
-  // to black it needs the full 4 squares; on white paper 2 are enough.
-  const quiet = label.negative || label.frame !== 'none' ? 4 : 2;
   const dotFor = (h: number) => Math.floor(Math.min(r.w, h) / (n + 2 * quiet));
 
   // The caption that costs the code least, and of those the largest.
@@ -337,5 +356,3 @@ export function toBits(label: Label, canvas: HTMLCanvasElement) {
     if (d[(y * width + x) * 4] < 128) bits[y * stride + (x >> 3)] |= 0x80 >> (x & 7);
   return { width, height, bits };
 }
-
-export type { Block, FrameStyle };

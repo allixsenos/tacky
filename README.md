@@ -4,7 +4,7 @@ A label editor for Brother QL label printers. It runs in your browser.
 
 **Use it now: https://allixsenos.github.io/tacky/**
 
-A label starts as one text block. Select a block, then use its **+** buttons to put text, a QR code or a picture on any side. Drag the line between two blocks to change their size. Drag a block onto another block to move it. Each option that changes the look opens a picker, and the picker shows your label with each choice.
+A label starts as one text block. Select a block, then use its **+** buttons to put text, a QR code or a picture on any side. Drag the line between two blocks to change their size, or select it with Tab and use the arrow keys. Drag a block onto another block to move it. Each option that changes the look opens a picker, and the picker shows your label with each choice.
 
 The preview shows the exact dots that the printer prints. **Save PDF** puts the same dots on a page the size of the label, for any other printer.
 
@@ -36,6 +36,8 @@ The app keeps labels, saved labels and pictures as plain files in `./data`. They
 
 **There is no login. Anyone who can connect to the port can print.**
 
+Tacky answers at IP addresses, at `localhost`, and at names from your own network, such as `raspberrypi` or `nas.local`. It refuses all other names, because a website can use a domain name to reach a computer in your network. If you gave Tacky a domain name, put that name in `LABEL_HOSTS`.
+
 To run it without Docker, use `npm install && npm start`. Then the app listens on this computer only, and keeps its files in `~/.local/share/label-maker`.
 
 On a Mac, containers cannot use USB printers. Use `./live.sh` there, and `npm run live` to update it while it runs.
@@ -43,6 +45,7 @@ On a Mac, containers cannot use USB printers. Use `./live.sh` there, and `npm ru
 | Variable | Default | |
 |---|---|---|
 | `PORT`, `HOST` | `5055`, `127.0.0.1` | where to listen |
+| `LABEL_HOSTS` | | your own domain names for the app, such as `labels.example.com`, with commas between them |
 | `LABEL_DATA` | `~/.local/share/label-maker` | where to keep the files |
 | `LABEL_PRINTER` | `usb` | or `tcp://192.168.1.50` for a network printer |
 | `LABEL_PRINTER_MODEL` | `QL-820NWB` | the model, for network printers only |

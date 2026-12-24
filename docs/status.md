@@ -22,6 +22,8 @@ Block editor with text, QR and picture blocks; dividers, dragging with feedback,
 
 After the handover, the same day: saved labels as small drawings, with replace, a mark on the open one and undo for a delete; and a page that refreshes itself when a new version is live.
 
+**Review of the whole code, the same day:** another model listed 35 findings. What was real is fixed on the branch `fix/codebase-review`, most of it with a test. It was about wrong or unsafe prints, lost work, and other websites reaching the local server. See the commits.
+
 The checklist from before the handover, with how each point was checked:
 
 - [x] Type check and all test suites pass; PDF, backup and WebUSB printing have tests with a pretend printer (`npm run test:site`)
@@ -37,6 +39,10 @@ The checklist from before the handover, with how each point was checked:
 - If the label changes during the few milliseconds between clicking Print or Save PDF and the drawing being ready, the previous drawing can be used: `redraw()` in `app.ts` returns early when a newer redraw has started.
 - Pictures that no label uses any more are never deleted, in any version.
 - A saved label or template in a backup is trusted once the file says it is ours; a hand-edited file can fail in odd ways.
+- When two tabs change the label within the same few milliseconds, the newest change wins and the other one is gone, also from undo.
+- The Mac app 0.1.1 does not know the lock on the saved labels. If it and another copy save one at the very same moment, one of the two can still be lost. The next Mac build solves this.
+- The page without a back end cannot forbid other sites to show it inside their own page, because GitHub Pages sends no such header.
+- Blocks can be resized with the keyboard, but not moved.
 - In a window a little wider than 800 px, or with a long printer message, the Print button wraps to a second line.
 
 ## Next step
@@ -48,6 +54,8 @@ Print one real label with Luka's go, first from http://localhost:5055 and then f
 - **A label printed on paper by this app.** Luka was asked twice and has not said. Everything so far was compared as data, or sent to a pretend printer. From the real QL-570, both the server version and the version without a back end have only read the status. A real print needs Luka's go.
 - The container printing over USB on the Raspberry Pi. It needs a 64-bit OS.
 - Any model other than the QL-570, and any network printer.
+- The stricter printer checks of 12-24 (no answer, a part taken) with the real QL-570: only with pretend printers.
+- The changes to the release workflow of 12-24: it only runs with a real release.
 - The stock font names on Windows and Linux.
 - WebUSB on Windows and Linux, and in Chrome or Edge themselves: it was only tried in Electron, which is the same engine but skips the browser's own window for choosing a printer.
 - The version without a back end in Safari and Firefox. Only a Chromium without WebUSB was tried.

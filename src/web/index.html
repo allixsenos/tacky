@@ -9,7 +9,7 @@
   <script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
 </head>
 <body>
-  <header>
+  <header inert>
     <h1>Tacky</h1>
     <label class="field" id="roll-field"><span>Roll</span> <select id="roll" aria-label="Roll"></select><b id="roll-short" aria-hidden="true"></b></label>
     <label class="field" id="length-field">Length <input id="length" type="number" min="19" max="1000" step="1"> mm</label>
@@ -34,7 +34,7 @@
       <div id="stock"><div id="sheet"></div></div>
       <div id="message" role="status"></div>
     </section>
-    <aside>
+    <aside inert>
       <section id="settings-panel"></section>
       <section id="template-panel">
         <h2>Saved labels</h2>

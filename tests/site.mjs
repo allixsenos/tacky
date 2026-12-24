@@ -3,6 +3,7 @@
 // to the version with a back end, which prints to a pretend network printer.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -10,22 +11,26 @@ import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { app, BrowserWindow } from 'electron';
 
-process.env.PORT = '5057';
 const data = mkdtempSync(path.join(os.tmpdir(), 'label-maker-test-'));
 let server;
 const finish = code => { server?.kill(); rmSync(data, { recursive: true, force: true }); app.exit(code); };
-setTimeout(() => { console.log('Gave up after 60 seconds.'); finish(1); }, 60000);
-const url = 'http://localhost:5057/', serverUrl = 'http://localhost:5059/';
+setTimeout(() => { console.log('Gave up after 120 seconds.'); finish(1); }, 120000);
+// Any free ports, so that this never talks to a copy that somebody is using.
+process.env.PORT = '0';
+let url, serverUrl;
 
-const ones = bytes => bytes.reduce((n, b) => { for (; b; b &= b - 1) n++; return n; }, 0);
+/** A picture as text, a 1 for each black dot, to compare every dot in its place. */
+const picture = (width, height, black) => Array.from({ length: width * height }, (_, i) => black(i % width, Math.floor(i / width)) ? 1 : 0).join('');
+const same = (got, want, what) => assert.ok(got === want, `${what}: ${got.length} dots, ${want.length} wanted, ${[...got].filter((d, i) => d !== want[i]).length} differ`);
 
-/** Black dots and lines in what a printer was sent. */
+/** The dots a printer was sent for 62 mm rolls, all copies below each other. */
 function printed(sent) {
-  let black = 0, lines = 0;
-  for (let i = 0; i < sent.length; i++) if (sent[i] === 0x67 && sent[i + 1] === 0 && sent[i + 2] === 90) {
-    black += ones(sent.slice(i + 3, i + 93)); lines++; i += 92;
-  }
-  return { black, lines };
+  const lines = [];
+  for (let i = 0; i < sent.length; i++) if (sent[i] === 0x67 && sent[i + 1] === 0 && sent[i + 2] === 90) { lines.push(sent.slice(i + 3, i + 93)); i += 92; }
+  // The head has 720 pins, reads right to left, and leaves 12 on each side.
+  const pin = (x, y) => lines[y][x >> 3] & 0x80 >> (x & 7);
+  assert.ok(!lines.some((_, y) => [0, 11, 708, 719].some(x => pin(x, y))), 'nothing beside the label');
+  return picture(696, lines.length, (x, y) => pin(12 + 695 - x, y));
 }
 
 /** Checks a PDF's page, the place of the picture and its dots. */
@@ -36,11 +41,157 @@ function checkPdf(base64, [pageW, pageH], [width, height], [left, bottom], dots)
   near(text.match(/q ([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm/).slice(1).map(Number), [width, height, left, bottom].map(pt));
   assert.deepEqual(text.match(/Width (\d+) \/Height (\d+)/).slice(1).map(Number), [width, height]);
   const image = inflateSync(file.subarray(text.indexOf('stream\n', text.indexOf('FlateDecode')) + 7));
-  assert.equal(image.length, Math.ceil(width / 8) * height);
-  assert.equal(width * height - ones(image), dots, 'the PDF has the dots on the screen');
+  const stride = Math.ceil(width / 8);
+  assert.equal(image.length, stride * height);
+  same(picture(width, height, (x, y) => !(image[y * stride + (x >> 3)] & 0x80 >> (x & 7))), dots, 'the PDF has the dots on the screen');
   const table = Number(text.match(/startxref\n(\d+)/)[1]);
   assert.ok(text.startsWith('xref', table));
   [...text.slice(table).matchAll(/^(\d{10}) 00000 n/gm)].forEach((m, i) => assert.ok(text.startsWith(`${i + 1} 0 obj`, Number(m[1]))));
+}
+
+/** The ways in which work could get lost, each of which did happen. */
+async function work(base, window, run, open) {
+  const text = { id: 'a', kind: 'text', text: 'One', font: 'Inter', weight: 700, size: 'fit', align: 'center', valign: 'middle', frame: 'none', frameAround: 'text', negative: 'off' };
+  const label = { roll: '62x29', lengthMm: 40, turned: false, frame: 'none', negative: false, root: text };
+  const start = async l => { await run(`await stored(${JSON.stringify(l)});`); await open(); };
+
+  // A page that closes at once keeps what was just typed.
+  await start(label);
+  await run(`type('#settings-panel textarea', 'Typed just now');`);
+  await open();
+  assert.equal(await run(`return document.querySelector('#settings-panel textarea').value;`), 'Typed just now', 'closing at once');
+  await run(`await wait(async () => (await stored()).label.root.text === 'Typed just now' && !Object.keys(localStorage).some(k => k.startsWith('unsaved')), 'it is stored after all');`);
+
+  // Of two tabs that close at once, the newest work stays, whichever closes last.
+  await run(`
+    const now = await stored();
+    now.label.root.text = 'Newer, from another tab';
+    localStorage.setItem('unsaved another', JSON.stringify({ ...now, at: Date.now() + 200000 }));
+    type('#settings-panel textarea', 'Older');`);
+  await open();
+  assert.equal(await run(`return document.querySelector('#settings-panel textarea').value;`), 'Newer, from another tab');
+
+  // Changing the negative leaves a frame alone that the panel does not show.
+  await start({ ...label, frame: 'double', root: { ...text, frame: 'stars' } });
+  await run(`await pick('Negative', 'Just the text'); await wait(async () => (await stored()).label.root.negative === 'text', 'negative');`);
+  assert.deepEqual(await run(`const l = (await stored()).label; return [l.frame, l.negative, l.root.frame];`), ['double', false, 'stars'], 'both frames stay');
+
+  // Undo stays in the field that it was used in.
+  await start({ ...label, root: { id: 'q', kind: 'qr', data: 'https://example.com', caption: 'own', ownCaption: 'Scan' } });
+  assert.deepEqual(await run(`
+    const fields = () => [...document.querySelectorAll('#settings-panel textarea')];
+    fields()[1].focus();
+    fields()[1].value = 'Scan me'; fields()[1].dispatchEvent(new Event('input', { bubbles: true }));
+    fields()[1].setSelectionRange(2, 2);
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true }));
+    return [fields()[1].value, fields().indexOf(document.activeElement), document.activeElement.selectionStart];`), ['Scan', 1, 2], 'undo in the second field');
+
+  // The length on the screen is the length that prints.
+  await start({ ...label, roll: '62' });
+  assert.deepEqual(await run(`
+    const length = document.getElementById('length'), seen = [];
+    length.focus(); type('#length', '10'); length.dispatchEvent(new Event('blur')); seen.push(length.value);
+    length.focus(); type('#length', '60'); dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true })); seen.push(length.value);
+    return seen;`), ['40', '40'], 'the length');
+
+  // The border between two blocks moves with the arrow keys and keeps the focus.
+  await start({ ...label, root: { kind: 'split', dir: 'row', ratio: .5, a: text, b: { ...text, id: 'b' } } });
+  await run(`
+    for (const now of ['52', '54']) {
+      const bar = document.querySelector('.divider');
+      if (now === '52') bar.focus();
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      await wait(() => document.activeElement.ariaValueNow === now, 'the border at ' + now);
+    }`);
+
+  // Also in a block so low that one step is less than a dot.
+  const low = { kind: 'split', dir: 'col', ratio: .5, a: { ...text, id: 'c' }, b: { ...text, id: 'd' } };
+  await start({ ...label, root: { kind: 'split', dir: 'col', ratio: .08, a: low, b: text } });
+  await run(`
+    const inner = () => [...document.querySelectorAll('.divider')].find(d => d.dataset.path === 'a');
+    inner().focus();
+    for (const now of ['52', '54', '56', '58']) {
+      inner().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      await wait(() => inner()?.ariaValueNow === now, 'the inner border at ' + now);
+    }`);
+
+  // A new version waits for an import to finish.
+  await run(`
+    window.old = true;
+    const real = window.fetch, text = Blob.prototype.text;
+    window.fetch = (url, o) => url === 'version.txt' ? Promise.resolve(new Response('new')) : real(url, o);
+    Blob.prototype.text = async function () { await wait(() => window.go, 'go'); return text.call(this); };
+    button('Import').click();
+    give('backup', new File(['{}'], 'b.json'));`);
+  await new Promise(r => setTimeout(r, 4100));
+  await run(`
+    for (let i = 0; i < 3; i++) { look(); await new Promise(r => setTimeout(r, 100)); }
+    if (!window.old) throw new Error('refreshed during an import');
+    window.go = true;
+    await wait(() => /not a Tacky backup/.test(document.getElementById('message').textContent), 'the import ends');`);
+
+  // Two tabs. Both change the label at the same moment, and agree afterwards.
+  await start(label);
+  const other = new BrowserWindow({ show: false, width: 1300, height: 900, webPreferences: { backgroundThrottling: false, contextIsolation: false, sandbox: false, partition: 'test' } });
+  await other.loadURL(base);
+  const there = code => other.webContents.executeJavaScript(`(async () => { ${code} })()`, true);
+  await there(helpers);
+  await there(`await wait(() => document.querySelector('.block'), 'the second tab');`);
+  const at = Date.now() + 300, both = async code => Promise.all([run(code('here')), there(code('there'))]);
+  await both(name => `while (Date.now() < ${at}); type('#settings-panel textarea', '${name}');`);
+  await new Promise(r => setTimeout(r, 900));
+  const [one, two] = await both(() => `return document.querySelector('#settings-panel textarea').value;`);
+  assert.equal(one, two, 'both tabs show the same');
+  assert.equal((await run(`return stored();`)).label.root.text, one, 'and that is stored');
+
+  // Choices that are open here do not bring back what the other tab changed.
+  await run(`document.querySelector('.setting').click(); await wait(() => document.getElementById('picker').open, 'the fonts');`);
+  await there(`type('#settings-panel textarea', 'Changed there');`);
+  await run(`await wait(() => !document.getElementById('picker').open && document.querySelector('#settings-panel textarea').value === 'Changed there', 'the choices close');`);
+
+  // Both save a label: two names stay two labels, and a name that is taken is not replaced unasked.
+  await both(name => `document.getElementById('save').click(); type('#save-name', 'From ${name}'); button('Save').click(); await wait(() => button('From ${name}'), 'saved');`);
+  const saveIt = (text, name) => `type('#settings-panel textarea', '${text}'); document.getElementById('save').click(); type('#save-name', '${name}'); button('Save').click();`;
+  await there(`${saveIt('First', 'Drawer')} await wait(() => button('Drawer'), 'saved there');`);
+  await run(`${saveIt('Second', 'Drawer')}
+    await wait(() => button('Replace') && /already a saved label/.test(document.getElementById('message').textContent) && ['Drawer', 'From here', 'From there'].every(n => button(n)), 'refuses');
+    button('Replace').click();
+    await wait(() => document.getElementById('save').textContent === 'Saved as “Drawer”', 'replaces after all');`);
+  // A name that comes back while the form is open: the button says that it replaces.
+  await run(`
+    const tile = [...document.querySelectorAll('.saved')].find(s => s.dataset.name === 'Drawer');
+    tile.querySelector('.remove').click();
+    const back = await wait(() => button('Undo', document.getElementById('saved')), 'deleted');
+    type('#settings-panel textarea', 'Third'); document.getElementById('save').click(); type('#save-name', 'Drawer');
+    if (!button('Save')) throw new Error('the name is free');
+    back.click();
+    await wait(() => button('Replace') && /replaces/.test(document.getElementById('save-note').textContent), 'says that it replaces');
+    document.getElementById('save-form').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));`);
+
+  // When the last label cannot be read, nothing replaces it.
+  let failing = true;
+  await open('', serverUrl);
+  await run(`type('#settings-panel textarea', 'Precious'); await new Promise(r => setTimeout(r, 700));`);
+  window.webContents.session.webRequest.onBeforeRequest({ urls: ['*://*/state'] }, (_, answer) => answer({ cancel: failing }));
+  await window.loadURL(serverUrl);
+  await run(helpers);
+  await run(`await wait(() => button('Start with a new label'), 'says so'); if (!document.querySelector('header').inert || blocks()) throw new Error('lets people work');`);
+  failing = false;
+  await run(`await wait(() => blocks() && !document.querySelector('header').inert, 'the label after all'); if (document.querySelector('#settings-panel textarea').value !== 'Precious') throw new Error('another label');`);
+  // A tab that cannot read it takes the label from another tab that changes it.
+  await other.loadURL(serverUrl);
+  await there(helpers);
+  await there(`await wait(() => blocks(), 'the second tab');`);
+  failing = true;
+  await window.loadURL(serverUrl);
+  await run(helpers);
+  await run(`await wait(() => button('Start with a new label'), 'says so again');`);
+  await there(`type('#settings-panel textarea', 'From the other tab');`);
+  await run(`await wait(() => blocks() && !document.querySelector('header').inert && document.querySelector('#settings-panel textarea').value === 'From the other tab', 'works with that');`);
+  failing = false;
+  other.destroy();
+  window.webContents.session.webRequest.onBeforeRequest(null);
+  await open();
 }
 
 // Run in the page.
@@ -50,15 +201,30 @@ const helpers = `
   window.type = (selector, text) => { const f = document.querySelector(selector); f.value = text; f.dispatchEvent(new Event('input', { bubbles: true })); };
   window.give = (id, file) => { const t = new DataTransfer(); t.items.add(file); const f = document.getElementById(id); f.files = t.files; f.dispatchEvent(new Event('change')); };
   window.saved = [];
+  const click = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function () { if (this.type !== 'file') click.call(this); }; // no real file windows
   HTMLAnchorElement.prototype.click = function () { saved.push({ name: this.download, blob: fetch(this.href).then(r => r.blob()) }); };
   window.bytes = async s => { let t = ''; for (const b of new Uint8Array(await (await s.blob).arrayBuffer())) t += String.fromCharCode(b); return btoa(t); };
+  window.picture = () => { const c = document.querySelector('#sheet canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let t = ''; for (let i = 0; i < d.length; i += 4) t += d[i] < 128 ? 1 : 0; return t; };
   window.dots = () => { const c = document.querySelector('#sheet canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] < 128; return n; };
+  // What is stored, or with a label: starts from that one after the next reload.
+  window.stored = label => new Promise((done, no) => { const open = indexedDB.open('label-maker'); open.onerror = no; open.onsuccess = () => {
+    const t = open.result.transaction('values', 'readwrite').objectStore('values');
+    const r = label ? t.put({ remember: true, label, past: [], future: [], at: Date.now() + 100000 }, 'state') : t.get('state');
+    r.onsuccess = () => { open.result.close(); done(r.result); }; }; });
+  window.pick = async (setting, option) => {
+    [...document.querySelectorAll('.setting')].find(b => b.textContent.startsWith(setting)).click();
+    await wait(() => document.getElementById('picker').open, 'the choices for ' + setting);
+    [...document.querySelectorAll('#picker .tile')].find(b => b.textContent === option).click(); };
+  window.look = () => document.dispatchEvent(new Event('visibilitychange'));
   window.blocks = () => document.querySelectorAll('.block').length;
 `;
 
 app.whenReady().then(async () => {
   app.dock?.hide();
-  await import('../site.mjs');
+  const site = (await import('../site.mjs')).server;
+  if (!site.listening) await once(site, 'listening');
+  url = `http://localhost:${site.address().port}/`;
   const window = new BrowserWindow({
     show: false, width: 1300, height: 900,
     webPreferences: { backgroundThrottling: false, contextIsolation: false, sandbox: false, preload: path.resolve('tests/fake-usb.cjs'), partition: 'test' },
@@ -69,6 +235,9 @@ app.whenReady().then(async () => {
     new Promise((_, no) => setTimeout(no, 20000, new Error(`No answer from the page: ${code.trim().slice(0, 200)}`))),
   ]);
   const open = async (query = '', base = url) => { await window.loadURL(base + query); await run(helpers); await run(`await wait(() => document.querySelector('.block'), 'the label shows')`); };
+
+  // The page first, because it keeps what is not stored yet when it closes.
+  const empty = async () => { await window.loadURL('about:blank'); await window.webContents.session.clearStorageData(); };
 
   // Text, a picture, a saved label; all still there after a reload.
   await open();
@@ -118,7 +287,7 @@ app.whenReady().then(async () => {
   // A new version: the page refreshes itself, but not under someone's hands, and
   // keeps its place even when it is told not to reopen the last label.
   const refreshed = new Promise((ok, no) => { window.webContents.once('did-finish-load', ok); setTimeout(no, 25000, new Error('Never happened: the page refreshes itself')); });
-  await run(`
+  const unsaved = await run(`
     document.querySelector('#app-panel input').click();
     const real = window.fetch;
     window.fetch = (url, o) => url === 'version.txt' ? Promise.resolve(new Response('${await fetch(`${url}version.txt`).then(r => r.text())}'.replace(/.$/, c => c === '0' ? '1' : '0'))) : real(url, o);
@@ -130,10 +299,10 @@ app.whenReady().then(async () => {
     type('#settings-panel textarea', 'Not saved');
     text.setSelectionRange(3, 3);
     document.getElementById('copies').value = 4;
-    window.unsaved = dots();
-    document.dispatchEvent(new Event('visibilitychange'));
-    await new Promise(r => setTimeout(r, 500));
-    if (!window.old) throw new Error('refreshed while typing');`);
+    // It refreshes the second time it sees the new version, so look more often than that.
+    for (let i = 0; i < 4; i++) { document.dispatchEvent(new Event('visibilitychange')); await new Promise(r => setTimeout(r, 200)); }
+    if (!window.old) throw new Error('refreshed while typing');
+    return dots();`);
   await new Promise(r => setTimeout(r, 4000));
   await run(`for (const ms of [50, 500]) setTimeout(() => document.dispatchEvent(new Event('visibilitychange')), ms);`);
   await refreshed;
@@ -141,8 +310,8 @@ app.whenReady().then(async () => {
   assert.deepEqual(await run(`
     await wait(() => document.querySelector('.block'), 'the label shows');
     const text = await wait(() => document.activeElement.matches('#settings-panel textarea') && document.activeElement, 'the cursor is back');
-    return [window.old ?? false, text.value, text.selectionStart, document.getElementById('copies').value, blocks()];`),
-  [false, 'Not saved', 3, '4', 2], 'a refresh keeps everything');
+    return [window.old ?? false, text.value, text.selectionStart, document.getElementById('copies').value, blocks(), dots()];`),
+  [false, 'Not saved', 3, '4', 2, unsaved], 'a refresh keeps everything');
   await run(`
     document.querySelector('#app-panel input').click();
     document.getElementById('copies').value = 1;
@@ -190,18 +359,60 @@ app.whenReady().then(async () => {
   window.setContentSize(1300, 900);
   await run(`await wait(() => innerWidth === 1300, 'the wide window');`);
 
+  // An open cover shows, and goes away once it is closed.
+  await run(`
+    const says = document.getElementById('printer');
+    window.usbCover = true;
+    button('Connect printer').click();
+    await wait(() => says.textContent === 'QL-570: The printer cover is open.' && says.classList.contains('bad'), 'the open cover');
+    window.usbCover = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await wait(() => says.textContent === 'QL-570 ready' && !says.classList.contains('bad'), 'the closed cover');
+    // The printer that was picked stays the one, whatever else the browser knows.
+    window.usbOther = window.usbGone = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await wait(() => !document.getElementById('connect').hidden && !says.textContent, 'offers to connect again');
+    window.usbGone = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await wait(() => says.textContent === 'QL-570 ready', 'the same printer again');
+    // Two that look the same: only the one that is picked, and after a reload it must be picked again.
+    makeTwins();
+    look();
+    await wait(() => !document.getElementById('connect').hidden, 'cannot tell which');
+    button('Connect printer').click();
+    await wait(() => says.textContent === 'QL-570 ready', 'the second one');
+    usbTwins.reverse();
+    look();
+    await new Promise(r => setTimeout(r, 200));
+    if (says.textContent !== 'QL-570 ready') throw new Error('took the other one: ' + says.textContent);
+    usbTwins.shift();
+    look();
+    await wait(() => !document.getElementById('connect').hidden, 'the other one is not the one');
+    delete window.usbTwins;
+    button('Connect printer').click();
+    await wait(() => says.textContent === 'QL-570 ready' && document.getElementById('connect').hidden, 'back to the first');`);
+
   // Printing: every dot on the screen reaches the printer, once per copy.
   const print = await run(`
-    button('Connect printer').click();
-    await wait(() => document.getElementById('printer').textContent === 'QL-570 ready', 'the printer is ready');
     if (!document.getElementById('connect').hidden) throw new Error('still offers to connect');
     sent.length = 0;
     document.getElementById('copies').value = 2;
     button('Print').click();
     await wait(() => /^Printed/.test(document.getElementById('message').textContent), 'printed');
-    return { says: document.getElementById('message').textContent, sent };`);
+    return { says: document.getElementById('message').textContent, sent, shown: picture() };`);
   assert.equal(print.says, 'Printed 2 labels.');
-  assert.deepEqual(printed(print.sent), { black: 2 * made, lines: 2 * 271 }, 'the printer gets the dots on the screen');
+  same(printed(print.sent), print.shown + print.shown, 'the printer gets the dots on the screen');
+  const upright = await run(`
+    sent.length = 0;
+    document.getElementById('copies').value = 1;
+    document.getElementById('turn').click();
+    button('Print').click();
+    await wait(() => document.getElementById('message').textContent === 'Printed 1 label.', 'printed');
+    const shown = picture();
+    document.getElementById('undo').click();
+    await wait(() => dots() === ${made}, 'turned back');
+    return { sent, shown };`);
+  same(printed(upright.sent), picture(696, 271, (x, y) => upright.shown[(695 - x) * 271 + y] === '1'), 'a turned label is turned back');
 
   await phone('with a printer', ['Save PDF', 'Print']);
   // On the narrowest phones a long name gets its own row instead of running into the buttons.
@@ -225,29 +436,31 @@ app.whenReady().then(async () => {
   await run(`await wait(() => innerWidth === 1300, 'the wide window');`);
 
   // The PDF holds the same dots on a page of 62 × 29 mm.
-  const pdf = await run(`document.getElementById('pdf').click(); const s = await wait(() => saved[0], 'a PDF'); return { name: s.name, data: await bytes(s) };`);
+  const pdf = await run(`document.getElementById('pdf').click(); const s = await wait(() => saved[0], 'a PDF'); return { name: s.name, data: await bytes(s), shown: picture() };`);
   assert.equal(pdf.name, 'Šaht- 3-4.pdf');
-  checkPdf(pdf.data, [732, 341], [696, 271], [18, 35], made);
+  checkPdf(pdf.data, [732, 341], [696, 271], [18, 35], pdf.shown);
   const turned = await run(`
     saved.length = 0;
     document.getElementById('turn').click();
     await wait(() => document.querySelector('#sheet canvas').width === 271, 'the turned label');
     document.getElementById('pdf').click();
-    const data = await bytes(await wait(() => saved[0], 'a PDF')), n = dots();
+    const data = await bytes(await wait(() => saved[0], 'a PDF')), shown = picture();
     document.getElementById('undo').click();
     await wait(() => dots() === ${made}, 'turned back');
-    return { data, dots: n };`);
-  checkPdf(turned.data, [341, 732], [271, 696], [35, 18], turned.dots);
+    return { data, shown };`);
+  checkPdf(turned.data, [341, 732], [271, 696], [35, 18], turned.shown);
 
   // A backup restores into an empty browser, or into the version with a back end and back.
   const backup = await run(`saved.length = 0; button('Export').click(); return bytes(await wait(() => saved[0], 'a backup'));`);
-  await window.webContents.session.clearStorageData();
+  await empty();
   await open();
   const back = await run(`
     if (blocks() !== 1 || button('Shelf')) throw new Error('not empty');
+    button('Import').click();
     give('backup', new File([Uint8Array.from(atob('${backup}'), c => c.charCodeAt(0))], 'b.json'));
     await wait(() => blocks() === 2 && button('Shelf'), 'the backup is back');
     await wait(() => dots() === ${made}, 'the same dots');
+    button('Import').click();
     give('backup', new File(['{}'], 'b.json'));
     await wait(() => /not a Tacky backup/.test(document.getElementById('message').textContent), 'refuses other files');
     document.getElementById('undo').click();
@@ -258,12 +471,18 @@ app.whenReady().then(async () => {
   let job = [];
   const networkPrinter = net.createServer(s => s.on('data', d => job.push(...d)).on('end', () => s.end())).listen(0, '127.0.0.1');
   await new Promise(r => networkPrinter.once('listening', r));
-  server = spawn('node', ['dist/main.mjs'], { stdio: 'inherit', env: {
-    ...process.env, PORT: '5059', LABEL_DATA: data, LABEL_PRINTER_MODEL: 'QL-570', LABEL_PRINTER: `tcp://127.0.0.1:${networkPrinter.address().port}`,
+  server = spawn('node', ['dist/main.mjs'], { stdio: ['ignore', 'pipe', 'inherit'], env: {
+    ...process.env, HOST: '127.0.0.1', LABEL_DATA: data, LABEL_PRINTER_MODEL: 'QL-570', LABEL_PRINTER: `tcp://127.0.0.1:${networkPrinter.address().port}`,
   } });
-  for (let i = 0; i < 100 && !await fetch(serverUrl).catch(() => null); i++) await new Promise(r => setTimeout(r, 100));
+  // Only the address that our own server says it has.
+  serverUrl = await new Promise((ok, no) => {
+    let said = '';
+    server.stdout.on('data', d => { said += d; const at = said.match(/http:\S+:\d+/); if (at) ok(`${at[0]}/`); });
+    server.once('exit', code => no(new Error(`The back end stopped with ${code}: ${said}`)));
+  });
   const restore = file => run(`
     if (blocks() !== 1 || button('Shelf')) throw new Error('not empty');
+    button('Import').click();
     give('backup', new File([Uint8Array.from(atob('${file}'), c => c.charCodeAt(0))], 'b.json'));
     await wait(() => blocks() === 2 && button('Shelf') && dots() === ${made}, 'the backup is back');
     const stored = async () => (await (await fetch('/state', { headers: { 'x-label-maker': localStorage.getItem('editor') } })).json()).label?.root.kind === 'split';
@@ -276,12 +495,15 @@ app.whenReady().then(async () => {
     await wait(() => blocks() === 2 && dots() === ${made}, 'the label after a reload');
     button('Print').click();
     await wait(() => document.getElementById('message').textContent === 'Sent 1 label to the printer.', 'sent');
+    if (document.getElementById('printer').textContent !== 'QL-570 on the network') throw new Error('knows more than a network printer says');
     button('Export').click();
-    return bytes(await wait(() => saved[0], 'a backup'));`);
-  assert.deepEqual(printed(job), { black: made, lines: 271 }, 'the network printer gets the dots on the screen');
-  await window.webContents.session.clearStorageData();
+    return { file: await bytes(await wait(() => saved[0], 'a backup')), shown: picture() };`);
+  same(printed(job), viaServer.shown, 'the network printer gets the dots on the screen');
+  await empty();
   await open();
-  await restore(viaServer);
+  await restore(viaServer.file);
+
+  await work(url, window, run, open);
 
   // The version at the bottom of the sidebar opens the changelog.
   await run(`

@@ -85,10 +85,23 @@ export function moveBlock(root: Node, id: string, targetId: string, side: Side):
   return replaceBlock(removeBlock(root, id), targetId, t => place(t, side, moving));
 }
 
-/** `path` is a string of a/b steps from the root to a split. */
-export function setRatio(n: Node, path: string, ratio: number): Node {
+/** `path` is a string of a/b steps from the root to a split. The ratio may depend on the one it has. */
+export function setRatio(n: Node, path: string, ratio: number | ((now: number) => number)): Node {
   if (n.kind !== 'split') return n;
-  if (!path) return { ...n, ratio: Math.min(0.92, Math.max(0.08, ratio)) };
+  if (!path) return { ...n, ratio: Math.min(0.92, Math.max(0.08, typeof ratio === 'number' ? ratio : ratio(n.ratio))) };
   const step = path[0] as 'a' | 'b';
   return { ...n, [step]: setRatio(n[step], path.slice(1), ratio) };
+}
+
+// --- saved labels ---------------------------------------------------------------
+
+export const MAX_NAME = 80;
+export class NameTaken extends Error {}
+
+/** The saved labels with one added, replaced or, without a label, taken out. */
+export function withTemplate(all: Record<string, Label>, name: string, label: Label | null, replace = false): Record<string, Label> {
+  if (label && !replace && Object.hasOwn(all, name) && JSON.stringify(all[name]) !== JSON.stringify(label))
+    throw new NameTaken(`There is already a saved label “${name}”.`);
+  const { [name]: _, ...rest } = all;
+  return label ? { ...rest, [name]: label } : rest;
 }

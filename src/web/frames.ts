@@ -165,7 +165,7 @@ export function drawFrame(ctx: Ctx, style: FrameStyle, x: number, y: number, w: 
         case 'dots': {
           const r = u * 0.075;
           for (const [px, py, solid] of [[0.75, -0.3, 1], [0.42, -0.3, 0], [0.75, 0, 1], [0.75, 0.3, 0], [0.42, 0.3, 1]]) {
-            ctx.beginPath(); ctx.arc(z * px, cy + u * py, solid ? r : r - 2, 0, 7);
+            ctx.beginPath(); ctx.arc(z * px, cy + u * py, solid ? r : Math.max(0, r - 2), 0, 7);
             ctx.lineWidth = 4;
             solid ? ctx.fill() : ctx.stroke();
           }

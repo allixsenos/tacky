@@ -56,7 +56,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .block .hint { position: absolute; inset: 0; display: grid; place-content: center; color: #566067; background: repeating-linear-gradient(135deg, #eef1f3 0 10px, #e1e6e9 10px 20px); font-size: 14px; }
 .divider { position: absolute; z-index: 2; touch-action: none; }
 .divider::after { content: ''; position: absolute; background: var(--select); opacity: 0; }
-.divider:hover::after, .divider.active::after { opacity: 1; }
+.divider:hover::after, .divider:focus-visible::after { opacity: 1; }
 .divider.row { width: 14px; translate: -7px; cursor: col-resize; }
 .divider.row::after { inset: 0 6px; }
 .divider.col { height: 14px; translate: 0 -7px; cursor: row-resize; }
@@ -92,7 +92,6 @@ textarea { resize: vertical; min-height: 74px; }
 .bad { color: var(--bad); }
 .line { display: flex; gap: 6px; align-items: center; }
 .line > input:not([type=checkbox]) { flex: 1; min-width: 0; }
-.line > .name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 dialog { width: min(1040px, 94vw); max-height: 88dvh; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); overflow: hidden; }
 dialog[open] { display: flex; flex-direction: column; }

@@ -1,5 +1,5 @@
 // Prints labels over any connection that can carry bytes. The connections
-// themselves are elsewhere: server/links.ts for Node, web/usb.ts for browsers.
+// themselves are elsewhere: server/links.ts for Node, web/browser.ts for browsers.
 import { ASK_STATUS, type Bitmap, encodeLabel, type Model, MODELS, parseStatus, reset, type Status } from './raster.ts';
 import { getRoll, ROLLS } from './rolls.ts';
 
@@ -11,7 +11,8 @@ export type Link = {
 /** A printer that is there but not opened yet. `key` changes when it is another one. */
 export type Found = { key: string; model: Model; answers: boolean; open(): Promise<Link> };
 
-export type PrinterState = { connected: boolean; model?: string; roll?: string; fault?: string };
+/** `silent`: a printer that takes labels but never says how it is. */
+export type PrinterState = { connected: boolean; model?: string; roll?: string; fault?: string; silent?: boolean };
 export type PrintResult = { printed: number; confirmed: boolean };
 
 export const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -23,7 +24,7 @@ export const modelOf = (d: { vendorId: number; productId: number }) =>
   d.vendorId === BROTHER ? MODELS.find(m => m.productId === d.productId) : undefined;
 
 type Transfers = {
-  out(endpoint: number, data: Uint8Array): Promise<unknown>;
+  out(endpoint: number, data: Uint8Array): Promise<number>; // how many bytes the printer took
   in(endpoint: number, length: number, waitMs: number): Promise<Uint8Array | null>;
   beforeClaim?(interfaceNumber: number): Promise<unknown>;
 };
@@ -40,7 +41,11 @@ export async function openUsb(device: USBDevice, transfers: Transfers): Promise<
     const [into, from] = [end('out'), end('in')];
     return {
       async write(data) {
-        for (let i = 0; i < data.length; i += 16384) await transfers.out(into, data.subarray(i, i + 16384));
+        for (let i = 0; i < data.length; i += 16384) {
+          const part = data.subarray(i, i + 16384);
+          // What follows a gap would print as garbage.
+          if (await transfers.out(into, part) !== part.length) throw new Error('The printer stopped taking data.');
+        }
       },
       async read(waitMs) {
         const until = Date.now() + waitMs;
@@ -75,12 +80,13 @@ export class Printer {
     return run;
   }
 
-  private async ask(model: Model, link: Link): Promise<Status | null> {
-    if (!link.read) return null;
+  /** Throws what is wrong with the printer, also when it does not say anything. */
+  private async ask(model: Model, link: Link): Promise<Status> {
     await link.write(Uint8Array.from([...reset(model), ...ASK_STATUS]));
-    const packet = await link.read(1500), status = packet && parseStatus(packet);
-    if (!status) return null;
+    const packet = await link.read!(1500), status = packet && parseStatus(packet);
+    if (!status) throw new Error('The printer does not answer. Turn it off and on again.');
     this.roll = ROLLS.find(r => r.mm[0] === status.widthMm && r.mm[1] === status.lengthMm)?.id;
+    if (status.faults.length || status.kind === 'error') throw new Error(status.faults.join(' ') || 'The printer reported an error.');
     return status;
   }
 
@@ -91,13 +97,15 @@ export class Printer {
       const model = found.model.name;
       if (found.answers && found.key !== this.seen) {
         this.roll = undefined;
-        try {
-          const link = await found.open();
-          try { await this.ask(found.model, link); } finally { await link.close(); }
-          this.seen = found.key;
-        } catch (e) { return { connected: false, model, fault: message(e) }; }
+        this.seen = '';
+        let link;
+        try { link = await found.open(); } catch (e) { return { connected: false, model, fault: message(e) }; }
+        // With a fault it is asked again the next time, to see when that is solved.
+        try { await this.ask(found.model, link); this.seen = found.key; }
+        catch (e) { return { connected: true, model, roll: this.roll, fault: message(e) }; }
+        finally { await link.close().catch(() => {}); }
       }
-      return { connected: true, model, roll: this.roll };
+      return { connected: true, model, roll: this.roll, ...(!found.answers && { silent: true }) };
     });
   }
 
@@ -109,9 +117,7 @@ export class Printer {
       const data = encodeLabel(found.model, rollId, image);
       const link = await found.open();
       try {
-        const before = await this.ask(found.model, link);
-        if (before?.faults.length) throw new Error(before.faults.join(' '));
-        const want = getRoll(rollId);
+        const before = link.read && await this.ask(found.model, link), want = getRoll(rollId);
         if (before && (before.widthMm !== want.mm[0] || before.lengthMm !== want.mm[1])) {
           const has = this.roll ? `a ${getRoll(this.roll).name} roll` : `a ${before.widthMm} × ${before.lengthMm} mm roll`;
           throw new Error(`The printer has ${has}, but this label is for ${want.name}.`);
@@ -121,7 +127,8 @@ export class Printer {
           if (link.read) await finish(link, i);
         }
         return { printed: copies, confirmed: !!link.read };
-      } finally { await link.close().catch(() => {}); }
+      } catch (e) { this.seen = ''; throw e; } // state() looks what is wrong
+      finally { await link.close().catch(() => {}); }
     });
   }
 }

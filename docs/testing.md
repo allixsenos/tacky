@@ -2,9 +2,9 @@
 
 Every change: `npx tsc`, `npm test`, `npm run test:render`, `npm run test:site`, then look at it in a browser on a test copy. The first three can run in parallel; the last one rebuilds `dist/`.
 
-- `npm test`: printer data against stored hashes, status parsing, the block tree, label geometry, storage and access rules.
-- `npm run test:render`: QR codes scan in all 23 frames, normal and negative, and with text under them; text stays inside its block; every roll gives exactly the size the printer expects. The last full run made 488 checks. It gives up after 60 seconds.
-- `npm run test:site` (`tests/site.mjs`): uses the version without a back end like a person would. It adds a picture, saves a label, reloads, undoes, connects, prints two copies, saves PDFs, exports, empties the browser and imports. Then it takes the backup to the version with a back end, prints there, and brings a new backup back. The dots on the screen must equal those in the print data and in the PDF. Uses ports 5057 and 5059, a temporary folder and no real printer.
+- `npm test`: printer data against stored hashes, status parsing, a printer that fails in several ways, the block tree, label geometry, storage and access rules.
+- `npm run test:render`: QR codes scan in all 23 frames, normal and negative, and with text under them; text stays inside its block; the white border of a QR code; frames that leave no room; every roll gives exactly the size the printer expects. The last full run made about 2,000 checks. It gives up after 60 seconds.
+- `npm run test:site` (`tests/site.mjs`): uses the version without a back end like a person would. It adds a picture, saves a label, reloads, undoes, connects, prints two copies, saves PDFs, exports, empties the browser and imports. Then it takes the backup to the version with a back end, prints there, and brings a new backup back. `work()` in it is about not losing anything: closing at once, two tabs, saved labels with the same name, a start that fails, a refresh during an import. The dots on the screen must equal those in the print data and in the PDF. Uses free ports, a temporary folder and no real printer.
 
 Electron may print `sandbox_extension_issue_file failed`. It is harmless.
 
@@ -94,7 +94,7 @@ Its commands differ from ours in two expected places: it also asks for the statu
 
 ## In an automated browser
 
-- Focus events do not fire in a background tab. Send a `pointerdown` to a block to select it.
+- Focus and blur events do not fire in a background tab or a hidden window. Send a `pointerdown` to a block to select it.
 - Do not reload and run a script in the same step; wait for the page first.
 - Adding a picture took over a second in a hidden window. Wait for the block to appear, not for a fixed time.
 - `capturePage()` of a hidden window can return an old picture.

@@ -22,16 +22,19 @@ async function findUsb(): Promise<Found | null> {
   return null;
 }
 
-function openNetwork(host: string, port: number): Promise<Link> {
+/** Gives up when the printer takes nothing for `patience`, or later jobs would wait for ever. */
+export function openNetwork(host: string, port: number, patience = 60000): Promise<Link> {
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host, port, timeout: 5000 });
-    socket.once('timeout', () => socket.destroy(new Error(`The printer at ${host} does not answer.`)));
-    socket.once('error', reject);
+    let failed = new Error(`The printer at ${host} does not answer.`);
+    socket.once('timeout', () => socket.destroy(failed));
+    socket.on('error', e => { failed = e; reject(e); });
     socket.once('connect', () => {
-      socket.setTimeout(0);
+      failed = new Error('The printer stopped taking data.');
+      socket.setTimeout(patience);
       resolve({
         read: null,
-        write: data => new Promise((ok, no) => socket.write(data, e => e ? no(e) : ok())),
+        write: data => new Promise((ok, no) => socket.write(data, e => e || socket.destroyed ? no(failed) : ok())),
         close: () => new Promise(ok => socket.end(() => ok())),
       });
     });

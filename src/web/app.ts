@@ -1,11 +1,11 @@
 import {
-  type Block, blocks, findBlock, FRAMES, type FrameStyle, imageBlock, type Label, moveBlock, newLabel,
+  type Block, blocks, findBlock, FRAMES, type FrameStyle, imageBlock, type Label, moveBlock, newId, newLabel,
   type Node, place, qrBlock, removeBlock, replaceBlock, setRatio, type Side, textBlock,
 } from '../shared/label.ts';
 import { DOTS_PER_MM, FEED, geometry, getRoll, isContinuous, MIN_LINES, ROLLS } from '../shared/rolls.ts';
-import type { PrinterState } from '../shared/printer.ts';
+import { message, type PrinterState } from '../shared/printer.ts';
 import { type Backend, serverBackend, type State, type Templates } from './backend.ts';
-import { exportAll, importAll } from './backup.ts';
+import { exportAll, freeName, importAll } from './backup.ts';
 import { browserBackend } from './browser.ts';
 import { type Drawing, drawLabel, imagesFrom, prepare, type Rect, toBits } from './draw.ts';
 import { el } from './el.ts';
@@ -39,24 +39,75 @@ function say(text: string, bad = false) {
   messageLine.textContent = text;
   messageLine.classList.toggle('bad', bad);
 }
-const complain = (e: unknown) => say(e instanceof Error ? e.message : String(e), true);
+const complain = (e: unknown) => say(message(e), true);
 
-// Tabs of one browser share its ID, so they show the same label and history.
+// --- keeping it -------------------------------------------------------------------
+
+let changedAt = 0, storedAt = 0; // the newest change, and the newest one that is surely stored
+const state = () => ({ remember, label, past, future, at: changedAt }) satisfies State;
+
+// Tabs of one browser share its ID, so they show the same label and history. When
+// two change it at the same time, the newest change wins in both.
 const tabs = new BroadcastChannel('label-maker');
-tabs.onmessage = ({ data }: MessageEvent<State & { label: Label }>) => {
-  clearTimeout(saveTimer); // the other tab saves
-  ({ remember, past = [], future = [] } = data);
+tabs.onmessage = ({ data }: MessageEvent<ReturnType<typeof state>>) => {
+  if (!(data.at > changedAt)) return;
+  ({ remember, past = [], future = [], at: changedAt } = data);
   run = { name: '', at: 0 };
+  if (document.querySelector('#picker .tiles')) closePicker(); // it would bring back the old label
   show(data.label, false, false);
   showApp();
 };
 
-let saveTimer = 0;
+let saveTimer = 0, writing = false;
 function save() {
-  tabs.postMessage({ remember, label, past, future } satisfies State);
-  clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => backend.setState({ remember, label, past, future }).catch(complain), 400);
+  // The fraction tells two tabs apart. The clock may have been set back.
+  changedAt = Math.max(Date.now(), changedAt + 1) + Math.random();
+  tabs.postMessage(state());
+  saveSoon(400);
 }
+function saveSoon(ms: number) {
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(store, ms);
+}
+/** One at a time, or an older label could arrive last. */
+async function store() {
+  if (writing || changedAt <= storedAt) return;
+  const { at } = state();
+  writing = true;
+  let again = 400; // for what changed in the meantime
+  try {
+    await backend.setState(state());
+    storedAt = at;
+    if (changedAt <= at) try { while (spares.length) localStorage.removeItem(spares.pop()!); } catch {}
+  } catch (e) {
+    complain(e);
+    // No connection may solve itself. After any other answer the next change tries again.
+    again = e instanceof TypeError ? 5000 : 0;
+  }
+  writing = false;
+  if (changedAt > at || again > 400) saveSoon(again || 400);
+}
+
+/** A page that closes cannot wait for the storage. What is not stored yet stays
+ *  in localStorage, which is immediate, and the next start picks it up. Each page
+ *  has a name of its own there, or an older one could replace a newer one. */
+const spareName = `unsaved ${newId()}`;
+let spares: string[] = []; // what can go once everything is stored
+function leaveBehind() {
+  if (changedAt <= storedAt) return;
+  spares.push(spareName);
+  try { localStorage.setItem(spareName, JSON.stringify(remember ? state() : { remember, label: null, at: changedAt } satisfies State)); } catch {} // no room, or blocked
+  store();
+}
+/** The newest that earlier pages left behind. */
+function leftBehind(): State | null {
+  try {
+    spares = Object.keys(localStorage).filter(k => k.startsWith('unsaved '));
+    return spares.map(k => JSON.parse(localStorage.getItem(k)!) as State).sort((a, b) => b.at! - a.at!)[0] ?? null;
+  } catch { return null; }
+}
+addEventListener('pagehide', leaveBehind);
+document.addEventListener('visibilitychange', () => { if (document.hidden) leaveBehind(); });
 
 // --- changing the label -----------------------------------------------------------
 
@@ -95,9 +146,16 @@ function travel(from: Label[], to: Label[]) {
   const before = new Map(blocks(label.root).map(b => [b.id, JSON.stringify(b)]));
   const changed = blocks(next.root).find(b => before.get(b.id) !== JSON.stringify(b));
   if (changed) { selected = changed.id; scope = 'block'; }
-  const typing = document.activeElement?.closest('#settings-panel textarea');
+  const field = document.activeElement as HTMLTextAreaElement, n = fields().indexOf(field), caret = field?.selectionStart;
   show(next);
-  if (typing) $('settings-panel').querySelector('textarea')?.focus();
+  if (n >= 0) typeIn(n, caret);
+}
+/** The text fields in the side panel. A QR code can have two. */
+const fields = () => [...$('settings-panel').querySelectorAll('textarea')];
+function typeIn(n: number, caret: number) {
+  const field = fields()[n];
+  field?.focus();
+  field?.setSelectionRange(caret, caret);
 }
 const undo = () => travel(past, future), redo = () => travel(future, past);
 function showHistory() {
@@ -143,21 +201,26 @@ function add(targetId: string, side: Side, added: Block) {
   $('settings-panel').querySelector<HTMLElement>('textarea')?.focus();
 }
 
-let picking = false; // the system's file window is open
-function pickFile(): Promise<File | null> {
-  const input = $<HTMLInputElement>('file');
+let working = 0; // files that are being picked, read or stored
+/** Does something with files, during which the page must not refresh itself. */
+async function withFiles(job: () => Promise<void>) {
+  working++;
+  try { await job(); } catch (e) { complain(e); }
+  working--;
+}
+function pickFile(id: 'file' | 'backup'): Promise<File | null> {
+  const input = $<HTMLInputElement>(id);
   input.value = '';
-  picking = true;
-  return new Promise<File | null>(done => {
+  return new Promise(done => {
     input.onchange = () => done(input.files?.[0] ?? null);
     input.oncancel = () => done(null);
     input.click();
-  }).finally(() => { picking = false; });
+  });
 }
 
 /** Asks for a picture and stores it as a PNG no larger than a label needs. */
 async function uploadImage(): Promise<string | null> {
-  const file = await pickFile();
+  const file = await pickFile('file');
   if (!file) return null;
   const url = URL.createObjectURL(file), img = new Image();
   try {
@@ -217,7 +280,7 @@ const KIND = { text: 'Text', qr: 'QR code', image: 'Picture' } as const;
 
 function showOverlay() {
   if (!drawing) return;
-  const focused = document.activeElement?.classList.contains('block');
+  const active = document.activeElement as HTMLElement | null, focused = active?.classList.contains('block'), held = active?.dataset.path;
   sheet.querySelectorAll(':scope > :not(canvas)').forEach(n => n.remove());
 
   for (const [id, box] of drawing.boxes) {
@@ -240,9 +303,17 @@ function showOverlay() {
 
   for (const s of drawing.splits) {
     const row = s.dir === 'row';
-    const bar = el('div', { className: `divider ${s.dir}` });
+    const bar = el('div', { className: `divider ${s.dir}`, tabIndex: 0, role: 'separator', ariaLabel: 'Border between blocks', ariaOrientation: row ? 'vertical' : 'horizontal' });
+    bar.dataset.path = s.path;
     const { left, top, width, height } = percent(row ? { ...s.area, x: s.at } : { ...s.area, y: s.at });
     Object.assign(bar.style, row ? { left, top, height } : { left, top, width });
+    bar.ariaValueNow = String(Math.round(s.ratio * 100));
+    bar.onkeydown = e => {
+      const by = { [row ? 'ArrowLeft' : 'ArrowUp']: -.02, [row ? 'ArrowRight' : 'ArrowDown']: .02 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      change(withRoot(setRatio(label.root, s.path, now => now + by)), { quiet: true, step: `divider ${s.path}` });
+    };
     bar.onpointerdown = e => {
       e.preventDefault();
       const step = `divider ${Date.now()}`;
@@ -252,6 +323,7 @@ function showOverlay() {
       });
     };
     sheet.append(bar);
+    if (s.path === held) bar.focus();
   }
 
   sheet.classList.toggle('whole', scope === 'label');
@@ -283,10 +355,11 @@ function showMenu(side: Side, left: string, top: string) {
   sheet.querySelector('.menu')?.remove();
   const target = selected;
   const item = (name: string, make: () => Block | Promise<Block | null>) => el('button', {
-    type: 'button', onclick: async () => {
+    type: 'button', onclick: () => withFiles(async () => {
       menu.remove();
-      try { const b = await make(); if (b) add(target, side, b); } catch (e) { complain(e); }
-    },
+      const b = await make();
+      if (b) add(target, side, b);
+    }),
   }, name);
   const menu = el('div', { className: 'menu' },
     item('Text', () => textBlock('Text')), item('QR code', qrBlock),
@@ -396,7 +469,7 @@ function showPanels() {
   $<HTMLSelectElement>('roll').value = roll.id;
   $('roll-short').textContent = roll.name.replace(/ \(.*/, '');
   $('length-field').hidden = !isContinuous(roll);
-  if (document.activeElement !== $('length')) $<HTMLInputElement>('length').value = String(label.lengthMm);
+  $<HTMLInputElement>('length').value = String(label.lengthMm);
 }
 
 type Text = Extract<Block, { kind: 'text' }>;
@@ -423,28 +496,31 @@ function lookSettings(): HTMLElement[] {
       negative: label.negative !== inverted ? 'label' : own?.negative === 'text' ? 'text' : 'off',
     };
   };
-  const write = (l: Look): Label => {
+  // Changes only what was picked: a frame may sit somewhere this panel does not show.
+  const write = (picked: Partial<Look>): Label => {
+    const l = { ...read(), ...picked }, framing = !('negative' in picked);
     if (ONLY_LABEL) return { ...label, frame: l.frame, negative: l.negative === 'label' };
     const root = replaceBlock(label.root, block.id, b => {
-      if (b.kind === 'image') return { ...b, negative: l.negative === 'block' };
+      if (b.kind === 'image') return framing ? b : { ...b, negative: l.negative === 'block' };
       if (b.kind !== 'text') return b;
-      const around = l.around === 'text' ? 'text' : 'block';
-      return { ...b, frame: l.around === 'label' ? 'none' : l.frame, frameAround: around, negative: l.negative === 'label' ? 'off' : l.negative };
+      if (!framing) return { ...b, negative: l.negative === 'label' ? 'off' : l.negative };
+      return { ...b, frame: l.around === 'label' ? 'none' : l.frame, frameAround: l.around === 'text' ? 'text' : 'block' };
     });
-    return single ? { ...label, root, frame: l.around === 'label' ? l.frame : 'none', negative: l.negative === 'label' } : { ...label, root };
+    if (!single) return { ...label, root };
+    return framing ? { ...label, root, frame: l.around === 'label' ? l.frame : 'none' } : { ...label, root, negative: l.negative === 'label' };
   };
 
   const now = read(), out: HTMLElement[] = [];
   const places = block.kind !== 'text' || ONLY_LABEL ? [] : [text, single ? whole : ['block', 'This block'] as const];
   if (ONLY_LABEL || single || block.kind === 'text') {
-    out.push(setting('Frame', frameName(now.frame), () => choices('Frame', FRAMES, read().frame, frame => write({ ...read(), frame }))));
+    out.push(setting('Frame', frameName(now.frame), () => choices('Frame', FRAMES, read().frame, frame => write({ frame }))));
     if (now.frame !== 'none' && places.length) out.push(setting('Frame around', places.find(([v]) => v === now.around)![1], () =>
-      choices('Frame around', places, read().around, around => write({ ...read(), around }))));
+      choices('Frame around', places, read().around, around => write({ around }))));
   }
   if (ONLY_LABEL || single || block.kind !== 'qr') {
     const options: (readonly [Look['negative'], string])[] = places.length ? [['off', 'Off'], places[1], places[0]] : [['off', 'Off'], [ONLY_LABEL || single ? 'label' : 'block', 'On']];
     out.push(setting('Negative', options.find(([v]) => v === now.negative)![1], () =>
-      choices('Negative', options, read().negative, negative => write({ ...read(), negative }))));
+      choices('Negative', options, read().negative, negative => write({ negative }))));
   }
   return out;
 }
@@ -487,7 +563,7 @@ function showSettings() {
       const threshold = el('input', { type: 'range', min: '5', max: '95', value: String(b.threshold), oninput: () => change(withBlock(b, { threshold: Number(threshold.value) }), { quiet: true, step: `threshold ${b.id}` }) });
       const now = () => findBlock(label.root, b.id) as typeof b;
       parts.push(
-        el('button', { type: 'button', onclick: async () => { try { const image = await uploadImage(); if (image) change(withBlock(now(), { image })); } catch (e) { complain(e); } } }, 'Choose another picture'),
+        el('button', { type: 'button', onclick: () => withFiles(async () => { const image = await uploadImage(); if (image) change(withBlock(now(), { image })); }) }, 'Choose another picture'),
         el('div', { className: 'rows' },
           setting('Size', b.scale === 'fit' ? 'Show all of it' : 'Fill the block', () =>
             choices('Picture size', [['fit', 'Show all of it'], ['fill', 'Fill the block']] as const, now().scale, scale => withBlock(now(), { scale }))),
@@ -506,7 +582,7 @@ function showNotes() {
   const size = drawing.textSizes.get(selected), b = findBlock(label.root, selected);
   const value = document.getElementById('size-value');
   if (value && b?.kind === 'text') value.textContent = b.size === 'fit' ? `Fit${size ? ` (${size})` : ''}` : size && size < b.size ? `${b.size}, shrunk to ${size}` : String(b.size);
-  const here = (n: { id: string }) => scope === 'label' || n.id === selected;
+  const here = (n: { id: string }) => scope === 'label' || !n.id || n.id === selected;
   const note = $('block-note'), problem = drawing.problems.find(here);
   note.textContent = (problem ?? drawing.notes.find(here))?.text ?? '';
   note.classList.toggle('bad', !!problem);
@@ -572,13 +648,31 @@ const thumbnail = thumbnails();
 let thumbs = new Map<string, HTMLElement>(); // kept, so that a change to the list does not redraw them all
 let removed: { name: string; label: Label } | null = null; // the last one deleted keeps its place until the list changes again
 
-async function store(name: string, l: Label | null) {
-  const old = templates[name];
+/** Others can change the saved labels too. */
+let listTurn = 0; // counts what `templates` was set to, because an older list can arrive late
+async function readTemplates() {
+  const turn = listTurn, now = await backend.templates();
+  if (turn !== listTurn) return;
+  listTurn++;
+  if (JSON.stringify(now) === JSON.stringify(templates)) return;
+  templates = now;
+  if (removed && taken(removed.name)) removed = null;
+  showTemplates();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) readTemplates().catch(() => {}); });
+
+async function saveAs(name: string, l: Label | null, replace = false) {
   try {
-    templates = await backend.setTemplate(name, l);
-    removed = l ? null : { name, label: old };
+    if (!l) await readTemplates(); // to bring back what is deleted, not an older one
+    const old = templates[name];
+    templates = await backend.setTemplate(name, l, replace);
+    listTurn++;
+    removed = l || !old ? null : { name, label: old };
     showTemplates();
-  } catch (e) { complain(e); }
+  } catch (e) {
+    await readTemplates().catch(() => {}); // the name may have been taken meanwhile
+    complain(e);
+  }
 }
 
 function showTemplates() {
@@ -587,7 +681,7 @@ function showTemplates() {
   const names = [...Object.keys(templates), ...(removed ? [removed.name] : [])].sort((a, b) => a.localeCompare(b));
   $('saved').replaceChildren(...names.map(name => {
     if (!taken(name)) return el('div', { className: 'saved gone' }, el('span', {}, 'Deleted'),
-      el('button', { type: 'button', onclick: () => store(name, removed!.label) }, 'Undo'));
+      el('button', { type: 'button', onclick: () => saveAs(name, removed!.label) }, 'Undo'));
     const saved = templates[name], key = JSON.stringify(saved), drawn = before.get(key);
     const thumb = drawn?.firstChild && !thumbs.has(key) ? drawn : thumbnail(saved);
     thumbs.set(key, thumb);
@@ -597,7 +691,7 @@ function showTemplates() {
       if (unsaved) say('Undo brings back the label you had.');
     } }, thumb, el('span', {}, name));
     const remove = el('button', { type: 'button', className: 'remove', title: `Delete “${name}”`, onclick: async () => {
-      await store(name, null);
+      await saveAs(name, null);
       $('saved').querySelector<HTMLElement>('.gone button')?.focus();
     } });
     remove.setAttribute('aria-label', remove.title);
@@ -606,6 +700,7 @@ function showTemplates() {
     item.dataset.name = name;
     return item;
   }));
+  if (!saveForm.hidden) showSaveNote(); // the name may be taken or free now
   showSaved();
 }
 
@@ -627,13 +722,8 @@ function showSaveNote() {
 }
 saveButton.onclick = () => {
   // Suggest the saved label this one started from, or else a new name.
-  let name = [...past].reverse().map(savedAs).find(n => n !== undefined);
-  if (name === undefined) {
-    const line = firstLine();
-    name = line;
-    for (let n = 2; taken(name); n++) name = `${line} (${n})`;
-  }
-  saveName.value = name;
+  const name = [...past].reverse().map(savedAs).find(n => n !== undefined);
+  saveName.value = name ?? freeName(firstLine(), taken);
   saveForm.hidden = false;
   saveButton.hidden = true;
   showSaveNote();
@@ -645,7 +735,7 @@ saveForm.onsubmit = async e => {
   e.preventDefault();
   const name = saveName.value.trim();
   if (!name) return saveName.focus();
-  await store(name, label);
+  await saveAs(name, label, $('save-go').textContent === 'Replace'); // only what it said
   $('saved').querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
 };
 
@@ -658,6 +748,7 @@ $('length').oninput = () => {
   const mm = Number($<HTMLInputElement>('length').value);
   if (mm >= shortest && mm <= 1000) change({ ...label, lengthMm: mm }, { quiet: true, step: 'length' });
 };
+$('length').onblur = () => { $<HTMLInputElement>('length').value = String(label.lengthMm); }; // not a length that will not print
 $('turn').onclick = () => change({ ...label, turned: !label.turned });
 
 const canPrint = !STANDALONE || !!backend.connect;
@@ -677,9 +768,9 @@ function showPrinter() {
     return;
   }
   const line = $('printer'), roll = printer.roll && printer.roll !== label.roll ? getRoll(printer.roll) : null;
-  line.classList.add('real'); // a real printer's state, not advice
-  line.classList.toggle('bad', !printer.connected);
-  line.textContent = printer.fault ? `${printer.model}: ${printer.fault}` : !printer.connected ? backend.connect ? '' : 'No printer found' : roll ? `${printer.model} has ${roll.name}` : `${printer.model} ready`;
+  line.classList.toggle('real', !printer.silent); // a printer's real state, not advice or a guess
+  line.classList.toggle('bad', !printer.connected || !!printer.fault);
+  line.textContent = printer.fault ? `${printer.model}: ${printer.fault}` : !printer.connected ? backend.connect ? '' : 'No printer found' : roll ? `${printer.model} has ${roll.name}` : `${printer.model} ${printer.silent ? 'on the network' : 'ready'}`;
 }
 async function checkPrinter() {
   if (document.hidden || printing) return;
@@ -724,33 +815,35 @@ $('pdf').onclick = async () => {
 
 function showApp() {
   const keep = el('input', { type: 'checkbox', checked: remember, onchange: () => { remember = keep.checked; save(); } });
-  const file = $<HTMLInputElement>('backup');
   $('app-panel').replaceChildren(
     el('h2', {}, 'Your work'),
     el('label', { className: 'line' }, keep, 'Reopen the last label next time'),
     el('p', { className: 'note' }, STANDALONE ? 'Your labels are kept only in this browser. Export them to keep a copy or to move them.' : 'All your labels and pictures in one file.'),
     el('div', { className: 'line' },
-      el('button', { type: 'button', onclick: async () => {
-        try { download(await exportAll(backend, label, templates), 'tacky-backup.json'); } catch (e) { complain(e); }
-      } }, 'Export'),
-      el('button', { type: 'button', onclick: () => file.click() }, 'Import')));
+      el('button', { type: 'button', onclick: () => withFiles(exportWork) }, 'Export'),
+      el('button', { type: 'button', onclick: () => withFiles(importWork) }, 'Import')));
 }
-$('backup').onchange = async () => {
-  const input = $<HTMLInputElement>('backup'), file = input.files?.[0];
-  input.value = '';
+async function exportWork() {
+  const now = label; // not what it becomes while this waits
+  await readTemplates();
+  const { file, lost } = await exportAll(backend, now, templates);
+  download(file, 'tacky-backup.json');
+  if (lost) say(`Exported without ${lost === 1 ? '1 picture that is' : `${lost} pictures that are`} missing. Look for a label that says so.`, true);
+}
+async function importWork() {
+  const file = await pickFile('backup');
   if (!file) return;
+  const got = await importAll(backend, file);
+  await readTemplates();
   try {
-    const got = await importAll(backend, file);
     for (const [name, l] of Object.entries(got.templates)) {
-      let free = name;
-      for (let n = 2; templates[free] && JSON.stringify(templates[free]) !== JSON.stringify(l); n++) free = `${name} (${n})`;
-      templates = await backend.setTemplate(free, l);
+      templates = await backend.setTemplate(freeName(name, n => taken(n) && !same(templates[n], l)), l);
+      listTurn++;
     }
-    change(got.label);
-    showTemplates();
-    say('Imported. Undo brings back the label you had.');
-  } catch (e) { complain(e); }
-};
+  } finally { showTemplates(); }
+  change(got.label);
+  say('Imported. Undo brings back the label you had.');
+}
 
 $('release').textContent = RELEASE;
 $('release').onclick = () => openDialog('What is new', renderChangelog(CHANGELOG));
@@ -759,12 +852,11 @@ $('release').onclick = () => openDialog('What is new', renderChangelog(CHANGELOG
 
 // The page refreshes itself once a newer build is there and nobody is in the
 // middle of something. What only this page knows goes along in sessionStorage.
-type Kept = Omit<State, 'remember'> & { label: Label; selected: string; scope: 'block' | 'label'; copies: string; removed: { name: string; label: Label } | null; caret: number | null; version: string; tries: number };
+type Kept = State & { label: Label; selected: string; scope: 'block' | 'label'; copies: string; removed: { name: string; label: Label } | null; field?: number; caret: number | null; version: string; tries: number };
 let lastTouch = 0, seen = '', leaving = false, tried = { version: '', tries: 0 };
 for (const type of ['pointerdown', 'pointermove', 'keydown', 'input', 'wheel']) addEventListener(type, () => { lastTouch = Date.now(); }, { capture: true, passive: true });
 
-const settingsText = () => $('settings-panel').querySelector('textarea');
-const busy = () => leaving || printing || picking || Date.now() - lastTouch < 4000 || !saveForm.hidden || $<HTMLDialogElement>('picker').open
+const busy = () => leaving || printing || working > 0 || Date.now() - lastTouch < 4000 || !saveForm.hidden || $<HTMLDialogElement>('picker').open
   || !!document.querySelector('.menu, .moving') || !!document.activeElement?.matches('header input');
 
 async function checkVersion() {
@@ -776,8 +868,8 @@ async function checkVersion() {
   // A cache on the way may keep handing out the old page, so do not go on for ever.
   const tries = version === tried.version ? tried.tries + 1 : 1;
   if (tries > 3) return;
-  const text = settingsText();
-  const kept: Kept = { label, past, future, selected, scope, copies: copies.value, removed, caret: text && text === document.activeElement ? text.selectionStart : null, version, tries };
+  const field = fields().findIndex(f => f === document.activeElement), caret = field < 0 ? null : fields()[field].selectionStart;
+  const kept: Kept = { ...state(), selected, scope, copies: copies.value, removed, field, caret, version, tries };
   try { sessionStorage.setItem('kept', JSON.stringify(kept)); } catch { return; } // no room: wait for a refresh by hand
   leaving = true; // two reloads at once can trip over each other
   location.reload();
@@ -793,27 +885,54 @@ function takeKept(): Kept | null {
 
 // --- start ----------------------------------------------------------------------------------
 
-try {
-  const [state, saved] = await Promise.all([backend.state(), backend.templates()]);
-  remember = state.remember;
-  templates = saved;
-  if (state.label) label = state.label;
-  past = state.past ?? [];
-  future = state.future ?? [];
-} catch (e) { complain(e); }
+/** The label from last time. Until that is here nothing can be changed, because
+ *  the change would be stored in its place. Another tab may bring it too. */
+async function lastState(): Promise<State> {
+  let startOver = false;
+  for (let tries = 0; !startOver && !changedAt; tries++) {
+    try { return await backend.state(); } catch (e) {
+      console.warn(e);
+      if (!tries) {
+        say('Your last label could not be opened. Tacky keeps trying. ', true);
+        messageLine.append(el('button', { type: 'button', onclick: () => { startOver = true; } }, 'Start with a new label'));
+      }
+    }
+    for (let i = 0; i < 20 && !startOver && !changedAt; i++) await new Promise(r => setTimeout(r, 100));
+  }
+  return { remember: true, label: null };
+}
+
+const found = await lastState(), left = leftBehind();
+const last = (left?.at ?? 0) > (found.at ?? 0) ? left! : found;
+storedAt = found.at ?? 0;
+if ((last.at ?? 0) >= changedAt) { // or else another tab was faster
+  remember = last.remember;
+  if (last.label) label = last.label;
+  past = last.past ?? [];
+  future = last.future ?? [];
+  changedAt = last.at ?? 0;
+}
 const kept = takeKept();
 if (kept) {
-  ({ label, past = [], future = [], removed, scope } = kept);
+  if (!((kept.at ?? changedAt) < changedAt)) {
+    ({ label, past = [], future = [] } = kept);
+    if (kept.at) ({ at: changedAt, remember } = kept); // so that it is stored, if it was not yet
+  }
+  ({ removed, scope } = kept);
   copies.value = kept.copies;
   tried = kept;
 }
 selected = findBlock(label.root, kept?.selected ?? '')?.id ?? blocks(label.root)[0].id;
+say('');
+await readTemplates().catch(complain);
 showPanels();
 showTemplates();
 showApp();
 showHistory();
+for (const part of document.querySelectorAll<HTMLElement>('[inert]')) part.inert = false;
+store(); // what the last page left behind
 await redraw();
-if (kept && kept.caret !== null) { const text = settingsText(); text?.focus(); text?.setSelectionRange(kept.caret, kept.caret); }
+if (kept && kept.caret !== null) typeIn(kept.field ?? 0, kept.caret);
 if (kept?.version === VERSION) say('Refreshed to the new version.');
 checkPrinter();
 setInterval(checkVersion, STANDALONE ? 60000 : 5000);

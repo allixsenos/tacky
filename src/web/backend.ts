@@ -4,17 +4,19 @@ import type { Label } from '../shared/label.ts';
 import type { PrinterState, PrintResult } from '../shared/printer.ts';
 import type { Bitmap } from '../shared/raster.ts';
 
-/** `past` and `future` are the labels undo and redo go through, nearest last. */
-export type State = { remember: boolean; label: Label | null; past?: Label[]; future?: Label[] };
+/** `past` and `future` are the labels undo and redo go through, nearest last.
+ *  `at` is when it last changed: the newest wins. */
+export type State = { remember: boolean; label: Label | null; past?: Label[]; future?: Label[]; at?: number };
 export type Templates = Record<string, Label>;
 
 export type Backend = {
   state(): Promise<State>;
   setState(s: State): Promise<unknown>;
   templates(): Promise<Templates>;
-  setTemplate(name: string, label: Label | null): Promise<Templates>;
+  /** Null deletes. Refuses a name that is in use, unless told to `replace`. */
+  setTemplate(name: string, label: Label | null, replace?: boolean): Promise<Templates>;
   addImage(png: Blob): Promise<string>;
-  image(id: string): Promise<Blob>;
+  image(id: string): Promise<Blob | null>; // null: there is no such picture
   printer(): Promise<PrinterState>;
   print(roll: string, image: Bitmap, copies: number): Promise<PrintResult>;
   /** Browser only: asks the person to pick a printer. Missing if it cannot print. */
@@ -48,11 +50,12 @@ export function serverBackend(): Backend {
     state: () => call('GET', '/state'),
     setState: s => call('PUT', '/state', s),
     templates: () => call('GET', '/templates'),
-    setTemplate: (name, label) => call('PUT', '/templates', { name, label }),
+    setTemplate: (name, label, replace) => call('PUT', '/templates', { name, label, replace }),
     addImage: async png => (await call<{ id: string }>('POST', '/images', png)).id,
     async image(id) {
       const res = await fetch(`/images/${id}`);
-      if (!res.ok) throw new Error('The image file is missing.');
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`A picture could not be read (${res.status}).`);
       return res.blob();
     },
     printer: () => call('GET', '/printer'),
