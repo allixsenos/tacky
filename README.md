@@ -4,7 +4,14 @@ A label editor for Brother QL label printers. It runs in your browser.
 
 **Use it now: https://allixsenos.github.io/tacky/**
 
+![Tacky with a label that has a picture of a bear in a hoodie, the word Tacky and the line Best label maker evar](docs/images/desktop.jpg)
+
 A label starts as one text block. Select a block, then use its **+** buttons to put text, a QR code or a picture on any side. Drag the line between two blocks to change their size, or select it with Tab and use the arrow keys. Drag a block onto another block to move it. Each option that changes the look opens a picker, and the picker shows your label with each choice.
+
+<p>
+  <img src="docs/images/fonts.jpg" width="74%" alt="The font picker, which shows the same label in each font">
+  <img src="docs/images/phone.jpg" width="23%" alt="Tacky on a phone, with Save PDF and Print at the bottom">
+</p>
 
 The preview shows the exact dots that the printer prints. **Save PDF** puts the same dots on a page the size of the label, for any other printer.
 
@@ -70,7 +77,7 @@ Tacky counts how people use it, with [Umami](https://umami.is). It does not coll
 
 Tacky has commands for the QL-500, 550, 560, 570, 600, 700, 710W, 720NW, 800, 810W and 820NWB. It prints in black only. The tests compare its print data with the output of an independent encoder.
 
-This project is new. The QL-570 is the only model that we connected to Tacky, and a print on paper is not yet tested. If you try a different model, please open an issue and tell us the result.
+We print with a QL-570, also from an Android phone with a USB cable. No other model is tested yet. If you try one, please open an issue and tell us the result.
 
 There is no desktop app for Windows or Linux. If you want to add one, start with `src/server/links.ts`, the only part that connects to the printer. On Windows, USB must go through the Brother driver.
 

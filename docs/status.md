@@ -47,17 +47,16 @@ The checklist from before the handover, with how each point was checked:
 
 ## Next step
 
-Print one real label with Luka's go, first from http://localhost:5055 and then from Chrome with `npm run site`. That closes the biggest untested point. After that it is Luka's choice: see "Later".
+Sign the Mac app, when Luka has a Developer ID certificate. The Mac App Store comes after that.
 
 ## Not verified
 
-- **A label printed on paper by this app.** Luka was asked twice and has not said. Everything so far was compared as data, or sent to a pretend printer. From the real QL-570, both the server version and the version without a back end have only read the status. A real print needs Luka's go.
+- Printing on paper from a Mac, in the browser, in the Mac app or from the copy on port 5055. Luka confirmed on 12-24 that the public page prints on the QL-570 from an Android phone over USB, and that is the only print reported so far.
 - The container printing over USB on the Raspberry Pi. It needs a 64-bit OS.
 - Any model other than the QL-570, and any network printer.
 - The stricter printer checks of 12-24 (no answer, a part taken) with the real QL-570: only with pretend printers.
-- The changes to the release workflow of 12-24: it only runs with a real release.
 - The stock font names on Windows and Linux.
-- WebUSB on Windows and Linux, and in Chrome or Edge themselves: it was only tried in Electron, which is the same engine but skips the browser's own window for choosing a printer.
+- WebUSB on Windows and Linux.
 - The version without a back end in Safari and Firefox. Only a Chromium without WebUSB was tried.
 - A PDF printed on paper, or opened in anything but Poppler.
 - The Slopstrap theme while dragging a block, and its reduced-motion mode. The main screen, the frame picker and a narrow window were looked at.
