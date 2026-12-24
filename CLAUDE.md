@@ -24,7 +24,7 @@ These files were written on 2026-12-24, and checked by the session that built th
 | `npm run build` | type check and bundle to `dist/` |
 | `npm run site` | serves the version without a back end at http://localhost:5056 |
 | `npm run live` | build and hand the new version to **the copy Luka is using** at http://localhost:5055 |
-| `npm run package:mac` | `.dmg` in `release/<version>/` |
+| `npm run package:mac` | `.dmg` in `release/<version>/`, only for this Mac; `package:mac:signed` makes one for others, see `docs/platform-notes.md` |
 
 Node runs the TypeScript directly (type stripping), so only erasable syntax: no enums, no constructor parameter properties, `import type` for types, and `.ts` in import paths.
 

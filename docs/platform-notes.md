@@ -71,7 +71,7 @@ Facts and traps found while building. "Checked" means it was tried here.
 
 - **Never use a top-level `await app.whenReady()`** in an ES module: Electron is only ready once the module has finished, so it waits for ever. Use `.then()`.
 - **Never use `queryLocalFonts()` in Electron:** it often never answers. `src/desktop/fonts.ts` asks macOS through `osascript`, in about 0.2 s. In Chrome it works, with a time limit around it.
-- The app is signed ad hoc (`identity: "-"`) with `hardenedRuntime: false`; the hardened runtime can stop such an app from starting. Users see a warning on first launch, and proper signing needs a paid Apple certificate.
+- **Signing:** `npm run package:mac` signs ad hoc (`identity: "-"`), which is enough on the Mac that built it. `npm run package:mac:signed` signs with Luka's Developer ID and the hardened runtime and has Apple notarize it, which other people need. It takes the certificate and the key from `CSC_LINK`, `CSC_KEY_PASSWORD` and `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`. GitHub has them as secrets. The certificate is valid until January 2028. The only entitlement is `allow-jit`; USB, the network and the fonts work without more (tried on 12-24). Xcode refused to make the certificate ("only the account holder"), the Apple website did not.
 - A fresh build starts slowly the first time, while macOS scans it.
 - Only one instance runs per user-data folder. Give a test instance its own `--user-data-dir`.
 

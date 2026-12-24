@@ -19,15 +19,16 @@ You can use it as a plain web page, run it in a container, or install the Mac ap
 
 ## What prints where
 
-| | USB models: QL-500, 550, 560, 570, 600, 700, 800 | Network models: QL-710W, 720NW, 810W, 820NWB |
-|---|---|---|
-| **Web page**, Chrome or Edge on Mac, Android or ChromeOS | USB | USB |
-| **Web page**, Chrome or Edge on Linux | USB, if the system's printer driver lets go of it | USB, same condition |
-| **Web page**, Chrome or Edge on Windows | usually PDF only | usually PDF only |
-| **Web page**, Safari, Firefox, or any browser on iPhone and iPad | PDF only | PDF only |
-| **Mac app** | USB | USB or LAN |
-| **Container** on Linux | USB | USB or LAN |
-| **Container** on a Mac | PDF only | LAN |
+| | USB | Network |
+|---|:---:|:---:|
+| Web page in Chrome or Edge, on Mac, Android or ChromeOS | :white_check_mark: | :x: |
+| Web page on Windows | :x: | :x: |
+| Web page on iPhone or iPad | :x: | :x: |
+| Mac app | :white_check_mark: | :white_check_mark: |
+| Container on Linux | :white_check_mark: | :white_check_mark: |
+| Container on a Mac | :x: | :white_check_mark: |
+
+Everywhere else, and with any other printer, you can save a PDF.
 
 **Connect printer** in the app tells you what works where you are. In the Mac app and the container, that's also where you enter the address of a network printer.
 
@@ -76,12 +77,6 @@ Containers on a Mac can't use USB printers. Run `./live.sh` there instead, and `
 ## Mac app
 
 Get the `.dmg` from the [latest release](https://github.com/allixsenos/tacky/releases/latest). You need a Mac with Apple silicon.
-
-The app isn't signed yet, so macOS will block it the first time. To get past that:
-
-1. Open the app and close the warning.
-2. Go to **System Settings**, then **Privacy & Security**.
-3. Click **Open Anyway** next to the message about Tacky.
 
 From source, `npm run desktop` starts it and `npm run package:mac` puts a `.dmg` in `release/`.
 

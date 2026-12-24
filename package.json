@@ -70,6 +70,7 @@
     "test:render": "electron tests/render.mjs",
     "test:site": "npm run build && electron tests/site.mjs",
     "package:mac": "npm run build && electron-builder --mac",
+    "package:mac:signed": "test -n \"$APPLE_API_KEY\" && npm run package:mac -- -c.forceCodeSigning=true -c.mac.identity='Luka Kladaric (3SXRJ6YQZ8)' -c.mac.hardenedRuntime=true",
     "live": "npm run build && mkdir -p live && cp -R dist/. live/"
   },
   "engines": {
@@ -96,7 +97,9 @@
       "extendInfo": {
         "NSLocalNetworkUsageDescription": "Tacky uses your local network to print on a network printer."
       },
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
     }
   },
   "author": "Luka Kladaric"
