@@ -21,8 +21,7 @@ try {
   }
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise(r => { socket.onopen = r; });
-  const answer = new Promise(r => { socket.onmessage = m => r(JSON.parse(m.data).result); });
-  socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { awaitPromise: true, returnByValue: true, userGesture: true, expression: `(async () => {
+  const ask = () => socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { awaitPromise: true, returnByValue: true, userGesture: true, expression: `(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms)), all = s => [...document.querySelectorAll(s)];
     await wait(1500);
     const printer = document.getElementById('printer').textContent, blocks = all('.block').length;
@@ -31,7 +30,11 @@ try {
     all('.picker-head button').find(b => b.textContent === 'Show all fonts').click(); await wait(3000);
     return { printer, blocks, suggested, fonts: all('#picker .tile').length };
   })()` } }));
-  const { result, exceptionDetails } = await answer;
+  // Asked while the page is still loading, it answers with an error: ask again.
+  const { result, exceptionDetails } = await new Promise(done => {
+    socket.onmessage = m => { const { result, error } = JSON.parse(m.data); if (error) setTimeout(ask, 500); else done(result); };
+    ask();
+  });
   assert.ok(!exceptionDetails, exceptionDetails?.exception.description);
   console.log(page.url, result.value);
   assert.equal(result.value.blocks, 1);
