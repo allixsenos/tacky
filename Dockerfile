@@ -6,7 +6,8 @@ COPY package.json package-lock.json ./
 # The desktop shell is not part of the container.
 RUN npm ci --ignore-scripts
 COPY . .
-RUN node build.mjs && rm -rf node_modules \
+ARG UMAMI_WEBSITE=
+RUN UMAMI_WEBSITE=$UMAMI_WEBSITE node build.mjs && rm -rf node_modules \
  && npm ci --omit=dev --ignore-scripts --os=linux --libc=glibc --cpu=$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "$TARGETARCH")
 
 FROM node:24.24.0-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202

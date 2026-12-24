@@ -68,6 +68,10 @@ The old app lives in `~/dev/brother_ql_app` (http://localhost:5050) and stays as
 - We write Brother's raster format ourselves from their published reference, which avoids the GPL library.
 - WebUSB for the page without a back end, instead of a helper program to install.
 
+## Usage counts
+
+Plain Umami Cloud, which Luka already uses, with nothing fancy around it and no opt-out (12-24). A privacy policy says so. Tacky adds two events: opened and printed, with the kind of Tacky, version, printer model, USB or network, and the number of labels.
+
 ## Daily use
 
 Luka uses the web version at http://localhost:5055 and wanted to "just refresh" to get a new version. Since 12-24 the page does that by itself. It runs outside Docker because containers on a Mac cannot reach USB printers.

@@ -1,5 +1,5 @@
-// Shows CHANGELOG.md. It reads only the Markdown that release-please and we write
-// there: headings, lists, plain lines, **bold** and [links](https://...).
+// Shows CHANGELOG.md and PRIVACY.md. It reads only the Markdown that release-please
+// and we write there: headings, lists, plain lines, **bold** and [links](https://...).
 import { el } from './el.ts';
 
 const inline = (text: string) => text.split(/(\[[^\]]+\]\(https:[^)\s]+\)|\*\*[^*]+\*\*)/).map(part => {
@@ -8,8 +8,8 @@ const inline = (text: string) => text.split(/(\[[^\]]+\]\(https:[^)\s]+\)|\*\*[^
   return part.startsWith('**') ? el('strong', {}, part.slice(2, -2)) : part;
 });
 
-export function renderChangelog(markdown: string): HTMLElement {
-  const body = el('div', { className: 'picker-body changelog' });
+export function renderMarkdown(markdown: string): HTMLElement {
+  const body = el('div', { className: 'picker-body reading' });
   for (const line of markdown.split('\n')) {
     const [, mark, text] = line.match(/^(#{1,3}|[*-])\s+(.*)$/) ?? [, '', line.trim()];
     if (!text || mark === '#') continue;

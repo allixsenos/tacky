@@ -62,6 +62,10 @@ The app does not have an Apple signature yet, so macOS stops the first start. To
 
 From the source, `npm run desktop` starts the app, and `npm run package:mac` makes a `.dmg` in `release/`.
 
+## Privacy
+
+Tacky counts how people use it, with [Umami](https://umami.is). It does not collect anything that identifies you, or what is on your labels. There is no setting to turn this off. Read the [privacy policy](PRIVACY.md).
+
 ## Printers
 
 Tacky has commands for the QL-500, 550, 560, 570, 600, 700, 710W, 720NW, 800, 810W and 820NWB. It prints in black only. The tests compare its print data with the output of an independent encoder.

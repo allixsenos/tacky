@@ -9,6 +9,8 @@ const changelog = await readFile('CHANGELOG.md', 'utf8');
 // "v0.2.0 Dec 24 2026", with the date that the changelog gives for this version.
 const released = changelog.split('\n').find(line => line.startsWith(`## [${pkg.version}]`))?.match(/\((\d{4}-\d\d-\d\d)\)/)?.[1];
 const release = `v${pkg.version}${released ? ` ${new Date(released).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).replace(',', '')}` : ''}`;
+// Only the builds that GitHub makes get this, so tests and copies built by hand are not counted.
+const umami = process.env.UMAMI_WEBSITE ? `  <script async src="https://cloud.umami.is/script.js" data-website-id="${process.env.UMAMI_WEBSITE}"></script>\n` : '';
 const common = { bundle: true, minify: true, logLevel: 'warning' };
 // The licences of what ends up in the page: ours, the fonts' and the QR library's.
 const fonts = Object.keys(pkg.devDependencies).filter(name => name.startsWith('@fontsource/'));
@@ -21,7 +23,7 @@ const licences = [
 for (const outdir of ['dist/web', 'dist/site']) {
   await build({
     ...common, entryPoints: { app: 'src/web/app.ts' }, outdir, format: 'esm', target: 'es2023',
-    define: { STANDALONE: String(outdir === 'dist/site'), VERSION: JSON.stringify(version), RELEASE: JSON.stringify(release), CHANGELOG: JSON.stringify(changelog) },
+    define: { STANDALONE: String(outdir === 'dist/site'), VERSION: JSON.stringify(version), RELEASE: JSON.stringify(release), CHANGELOG: JSON.stringify(changelog), PRIVACY: JSON.stringify(await readFile('PRIVACY.md', 'utf8')) },
   });
   await build({
     ...common, entryPoints: { app: 'src/web/app.css' }, outdir, assetNames: 'fonts/[name]-[hash]',
@@ -29,7 +31,7 @@ for (const outdir of ['dist/web', 'dist/site']) {
   });
   // The version in the address gets a new page past caches that still hold the old files.
   const page = await readFile('src/web/index.html', 'utf8');
-  await writeFile(`${outdir}/index.html`, page.replace('"app.js"', `"app.js?v=${version}"`).replace('"app.css"', `"app.css?v=${version}"`));
+  await writeFile(`${outdir}/index.html`, page.replace('"app.js"', `"app.js?v=${version}"`).replace('"app.css"', `"app.css?v=${version}"`).replace('</head>', `${umami}</head>`));
   await writeFile(`${outdir}/version.txt`, version);
   await writeFile(`${outdir}/licences.txt`, licences);
 }

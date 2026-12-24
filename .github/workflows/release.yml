@@ -57,6 +57,7 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
+          build-args: UMAMI_WEBSITE=${{ vars.UMAMI_WEBSITE }}
           push: ${{ needs.release-please.outputs.created == 'true' }}
           tags: |
             ${{ steps.newest.outputs.tag == needs.release-please.outputs.tag && format('ghcr.io/{0}:latest', github.repository) || '' }}
@@ -83,6 +84,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run package:mac -- --publish never
+        env:
+          UMAMI_WEBSITE: ${{ vars.UMAMI_WEBSITE }}
       - run: node tests/mac-app.mjs release/*/mac-arm64/Tacky.app
       - if: needs.release-please.outputs.created == 'true'
         run: gh release upload "$TAG" release/*/*.dmg

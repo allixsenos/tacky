@@ -25,6 +25,8 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts # Electron itself is not needed here
       - run: npm run build
+        env:
+          UMAMI_WEBSITE: ${{ vars.UMAMI_WEBSITE }}
       - run: npm test
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

@@ -11,13 +11,14 @@ import { type Drawing, drawLabel, imagesFrom, prepare, type Rect, toBits } from 
 import { el } from './el.ts';
 import { canReadLocalFonts, type Font, localFonts, suggestedFonts } from './fonts.ts';
 import { toPdf } from './pdf.ts';
-import { renderChangelog } from './changelog.ts';
+import { renderMarkdown } from './markdown.ts';
 import { closePicker, openDialog, openPicker, type Option, thumbnails } from './picker.ts';
 
 declare const STANDALONE: boolean; // set by build.mjs: no server, everything in the browser
 declare const VERSION: string;     // set by build.mjs: different for every build
 declare const RELEASE: string;     // the version and date people see, like "v0.2.0 Dec 24 2026"
 declare const CHANGELOG: string;   // CHANGELOG.md
+declare const PRIVACY: string;     // PRIVACY.md
 const backend: Backend = STANDALONE ? browserBackend() : serverBackend();
 imagesFrom(backend.image);
 
@@ -784,6 +785,7 @@ printButton.onclick = async () => {
   await redraw();
   if (!drawing || drawing.problems.length) return;
   printing = true;
+  let printed = 0;
   showNotes();
   say('Printing…');
   try {
@@ -792,10 +794,12 @@ printButton.onclick = async () => {
     const done = await backend.print(label.roll, { width, height, bits }, count);
     const what = done.printed === 1 ? '1 label' : `${done.printed} labels`;
     say(done.confirmed ? `Printed ${what}.` : `Sent ${what} to the printer.`);
+    printed = done.printed;
   } catch (e) { complain(e); }
   printing = false;
   showNotes();
-  checkPrinter();
+  await checkPrinter(); // it may be another printer than the last time
+  if (printed) track('printed', { labels: printed });
 };
 
 function download(file: Blob, name: string) {
@@ -810,6 +814,24 @@ $('pdf').onclick = async () => {
   const text = firstLine().replace(/[\\/:*?"<>|]/g, '-');
   try { download(await toPdf(label, drawing.canvas), `${text || 'label'}.pdf`); } catch (e) { complain(e); }
 };
+
+// --- usage counts, with Umami -------------------------------------------------------------------
+
+type Umami = { track(name: string, data: object): void };
+const umamiScript = document.querySelector('script[data-website-id]'); // build.mjs adds it
+const umami = new Promise<Umami | undefined>(ready => {
+  const now = () => (window as { umami?: Umami }).umami;
+  if (now() || !umamiScript) ready(now()); else umamiScript.addEventListener('load', () => ready(now()));
+  umamiScript?.addEventListener('error', () => ready(undefined));
+});
+/** Umami itself knows the system, the browser and the country. PRIVACY.md lists all that is counted. */
+function track(event: string, data = {}) {
+  const facts = {
+    flavor: location.protocol === 'app:' ? 'native' : STANDALONE ? 'web' : 'container', version: RELEASE.split(' ')[0],
+    ...(printer.model && { printer: printer.model, connection: printer.silent ? 'lan' : 'usb' }), ...data,
+  };
+  umami.then(u => u?.track(event, facts));
+}
 
 // --- the app itself: what it keeps, and a copy of everything in it ---------------------------
 
@@ -846,7 +868,8 @@ async function importWork() {
 }
 
 $('release').textContent = RELEASE;
-$('release').onclick = () => openDialog('What is new', renderChangelog(CHANGELOG));
+$('release').onclick = () => openDialog('What is new', renderMarkdown(CHANGELOG));
+$('privacy').onclick = () => openDialog('Privacy', renderMarkdown(PRIVACY));
 
 // --- a new version ---------------------------------------------------------------------------
 
@@ -934,6 +957,6 @@ store(); // what the last page left behind
 await redraw();
 if (kept && kept.caret !== null) typeIn(kept.field ?? 0, kept.caret);
 if (kept?.version === VERSION) say('Refreshed to the new version.');
-checkPrinter();
+checkPrinter().then(() => track('opened'));
 setInterval(checkVersion, STANDALONE ? 60000 : 5000);
 document.addEventListener('visibilitychange', checkVersion);

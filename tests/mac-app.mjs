@@ -8,7 +8,7 @@ import path from 'node:path';
 
 const dir = mkdtempSync(path.join(os.tmpdir(), 'label-maker-app-'));
 const app = spawn(path.join(process.argv[2], 'Contents/MacOS/Tacky'),
-  [`--user-data-dir=${dir}/user`, '--remote-debugging-port=9350'],
+  [`--user-data-dir=${dir}/user`, '--remote-debugging-port=9350', '--host-resolver-rules=MAP *.umami.is ~NOTFOUND'],
   { stdio: 'ignore', env: { ...process.env, LABEL_DATA: `${dir}/data`, LABEL_PRINTER: 'tcp://127.0.0.1:9', LABEL_PRINTER_MODEL: 'QL-570' } });
 const stop = code => { app.once('exit', () => { rmSync(dir, { recursive: true, force: true }); process.exit(code); }); app.kill(); };
 setTimeout(() => { console.log('Gave up after 60 seconds.'); stop(1); }, 60000);

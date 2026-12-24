@@ -56,8 +56,9 @@ Node runs the TypeScript directly (type stripping), so only erasable syntax: no 
 
 - `src/web/pdf.ts` writes the PDF by hand from the canvas; `src/web/backup.ts` is export and import, and works with either back end.
 - **New versions:** `build.mjs` puts a `VERSION` in the page and in `version.txt`. `checkVersion()` in `app.ts` compares them and reloads when nobody is busy. What only the page knows goes along in sessionStorage (`Kept`): add to it when you add such state.
-- **The version** at the bottom of the sidebar comes from `package.json`, and its date from `CHANGELOG.md`. It opens the changelog, drawn by `changelog.ts`. release-please adds the new entries on top; 0.1.0 was written by hand.
+- **The version** at the bottom of the sidebar comes from `package.json`, and its date from `CHANGELOG.md`. It opens the changelog, drawn by `markdown.ts`. release-please adds the new entries on top; 0.1.0 was written by hand.
 - **On a phone** (up to 800 px) `#bar` in the header is fixed to the bottom of the screen, and on a wide screen it is `display: contents`. A `filter` or `backdrop-filter` on the header would trap it there.
+- **Usage counts** are plain Umami Cloud: its script, plus the events `opened` and `printed` from `track()` in `app.ts`. Luka wants nothing fancier, and no opt-out (12-24). `PRIVACY.md` is shown in the app and must list all that is counted: change it together with `track()`. `build.mjs` adds the script only when `UMAMI_WEBSITE` is set, which the GitHub workflows do from the repository variable.
 - **Themes** are CSS only: `data-theme` on `<html>`, `slopstrap` unless localStorage has another `theme`, set before the first paint. There is no picker. `style.css` holds the colours as variables, and `slopstrap.css` overrides them. `--select` is for marks drawn on the label, which is white in every theme. A theme must never change what is drawn on the label.
 
 ## Style
