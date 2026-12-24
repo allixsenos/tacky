@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/allixsenos/tacky/compare/v0.3.0...v0.4.0) (2026-12-24)
+
+
+### Features
+
+* a Connect printer screen that says what works where you are, and takes network printers ([7db4f4b](https://github.com/allixsenos/tacky/commit/7db4f4bb7abb83e9c753a807951ad3e811425c68))
+* the Mac app is signed and notarized, so macOS opens it without a warning ([808c091](https://github.com/allixsenos/tacky/commit/808c0914f12e7125ae3d11215469719beda4034d))
+
 ## [0.3.0](https://github.com/allixsenos/tacky/compare/v0.2.0...v0.3.0) (2026-12-24)
 
 

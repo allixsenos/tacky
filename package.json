@@ -1,6 +1,6 @@
 {
   "name": "tacky",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Block-based label editor for Brother QL printers, as a desktop app or a web app",
   "private": true,
   "license": "MIT",
