@@ -32,11 +32,13 @@ h2 { font: inherit; font-weight: 600; font-size: 16px; margin: 0; }
 svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon { width: 36px; height: 34px; padding: 6px 7px; }
 .field { display: flex; align-items: center; gap: 6px; color: var(--quiet); }
-.field > * { color: var(--ink); }
+.field > :not(span) { color: var(--ink); }
 .field input { width: 68px; }
 .spacer { flex: 1; }
 #printer { color: var(--quiet); }
 #printer.bad { color: var(--bad); }
+#bar, #keys { display: contents; }
+#turn svg, #roll-short { display: none; }
 
 main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; }
 #bench { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; padding: 40px; min-height: 0; min-width: 0; position: relative; }
@@ -134,4 +136,41 @@ aside footer { margin-top: auto; padding: 8px 16px; text-align: center; }
   main { display: block; }
   #bench { min-height: 48vh; padding: 34px 26px; }
   aside { border-left: 0; }
+
+  /* On a phone: one row on top, and what finishes the job in a bar at the bottom. */
+  html { scroll-padding-bottom: calc(var(--bar, 64px) + var(--said, 0px)); }
+  body { padding-bottom: calc(var(--bar, 64px) + var(--said, 0px)); }
+  header { gap: 8px; padding: 10px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left)); }
+  h1 { margin: 0; }
+  .spacer, #roll-field > span, #copies-field > span, #turn span { display: none; }
+  #turn, header .icon { width: 40px; height: 40px; padding: 9px; }
+  #turn svg { display: block; }
+  input:not([type=checkbox], [type=range]), textarea, select { font-size: 16px; } /* or iPhones zoom in on it */
+  #roll-field { flex: 1 1 0; min-width: 0; position: relative; }
+  #roll { width: 100%; height: 40px; color: transparent; appearance: none; }
+  #roll-field::after { content: ''; position: absolute; right: 14px; width: 7px; height: 7px; margin-top: -4px; border: solid var(--ink); border-width: 0 2px 2px 0; rotate: 45deg; pointer-events: none; }
+  #roll option { color: var(--ink); }
+  #roll-short { display: block; position: absolute; left: 14px; right: 26px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: inherit; pointer-events: none; }
+  #length-field { order: 1; flex-basis: 100%; }
+
+  #bar {
+    position: fixed; z-index: 6; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px;
+    padding: 10px max(14px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: var(--panel); border-top: 1px solid var(--line);
+  }
+  #keys { display: flex; align-items: center; gap: 10px; }
+  #bar button, #copies { height: 44px; white-space: nowrap; }
+  #printer { flex: 1 1 min-content; font-size: 14px; line-height: 1.2; }
+  #printer.bad:not(:empty) { flex-basis: 100%; } /* what is wrong needs the room */
+  #copies-field { order: 1; }
+  #copies { width: 46px; padding: 0; text-align: center; }
+  #connect:not([hidden]) ~ :is(#copies-field, #print) { display: none; } /* nothing to print to yet */
+  #print { order: 2; }
+  #message { position: fixed; z-index: 6; inset: auto 0 var(--bar, 64px); max-width: none; min-height: 0; padding: 8px 14px; background: var(--panel); border-top: 1px solid var(--line); }
+  #message:empty { padding: 0; border: 0; } /* not hidden, or screen readers miss what it says next */
+}
+
+/* The smallest phones: the size of the roll matters more than the name. */
+@media (max-width: 350px) {
+  h1 { position: absolute; clip-path: inset(50%); }
 }

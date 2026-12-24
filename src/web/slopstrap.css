@@ -54,8 +54,8 @@
   input[type=range], input[type=checkbox] { accent-color: #a855f7; }
 
   #printer { display: flex; align-items: center; gap: 9px; }
-  #printer:not(:empty)::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 0 #10b981b3; animation: slop-ping 1.5s ease-out infinite; }
-  #printer.bad::before { background: #f43f5e; animation: none; }
+  #printer.real:not(:empty)::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 0 #10b981b3; animation: slop-ping 1.5s ease-out infinite; }
+  #printer.real.bad::before { background: #f43f5e; animation: none; }
 
   #stock { box-shadow: 0 0 70px #a855f759, 0 0 140px #06b6d433; }
   #stock::before {
@@ -79,6 +79,12 @@
   .tile .thumb { border-radius: 8px; }
   .saved .remove { border-radius: 50%; }
   .gone { border-radius: 14px; }
+}
+
+@media (max-width: 800px) {
+  /* A blurred header would hold the bar inside itself instead of at the bottom of the screen. */
+  [data-theme=slopstrap] header { backdrop-filter: none; }
+  [data-theme=slopstrap] :is(#bar, #message) { background: #0b1120f2; backdrop-filter: blur(16px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

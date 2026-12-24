@@ -150,9 +150,48 @@ app.whenReady().then(async () => {
     await wait(() => dots() === ${made}, 'undo after a refresh');
     await new Promise(r => setTimeout(r, 700));`);
 
+  await run(`if (document.getElementById('printer').textContent) throw new Error('a printer before connecting');`);
+
+  // On a phone: one row on top and the bar at the bottom, with nothing sticking out.
+  const phone = async (state, wanted, width = 360) => {
+    // A scrollbar may take some of the window, but on a phone it does not.
+    window.setContentSize(width, 700);
+    const bar = await run(`await wait(() => innerWidth === ${width}, 'the narrow window'); return innerWidth - document.documentElement.clientWidth;`);
+    window.setContentSize(width + bar, 700);
+    assert.deepEqual(await run(`
+      await wait(() => document.documentElement.clientWidth === ${width}, 'the width of a phone');
+      await new Promise(r => setTimeout(r, 200));
+      const box = e => e.getBoundingClientRect(), bar = document.getElementById('bar');
+      const shown = [...document.querySelectorAll('header > *, #bar > *, #keys > *')].filter(e => e.offsetWidth);
+      return { header: box(document.querySelector('header')).height < 70, bottom: Math.round(box(bar).bottom) === innerHeight, low: box(bar).height < 80,
+        inside: shown.every(e => box(e).left >= 0 && box(e).right <= innerWidth) && document.documentElement.scrollWidth <= innerWidth,
+        buttons: [...bar.querySelectorAll('button')].filter(b => b.offsetWidth).map(b => b.textContent) };`),
+    { header: true, bottom: true, low: true, inside: true, buttons: wanted }, state);
+  };
+  await phone('before connecting', ['Connect printer', 'Save PDF']);
+  // A printer that another program holds: the reason gets a row of its own, and nothing hides the end of the page.
+  assert.deepEqual(await run(`
+    window.usbFault = true;
+    button('Connect printer').click();
+    const printer = document.getElementById('printer'), box = e => e.getBoundingClientRect();
+    await wait(() => /Another program/.test(printer.textContent), 'the fault');
+    document.getElementById('message').textContent = 'A message that stays';
+    await new Promise(r => setTimeout(r, 200));
+    scrollTo(0, 99999);
+    await new Promise(r => setTimeout(r, 200));
+    const seen = { clear: box(printer).bottom <= box(document.getElementById('connect')).top, wide: box(printer).width > 300,
+      room: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) >= innerHeight - box(document.getElementById('message')).top - 1,
+      end: box(document.getElementById('release')).bottom <= box(document.getElementById('message')).top, dot: getComputedStyle(printer, '::before').animationName,
+      names: ['roll', 'copies'].map(id => document.getElementById(id).ariaLabel) };
+    scrollTo(0, 0);
+    document.getElementById('message').textContent = '';
+    window.usbFault = false;
+    return seen;`), { clear: true, wide: true, room: true, end: true, dot: 'none', names: ['Roll', 'Copies'] });
+  window.setContentSize(1300, 900);
+  await run(`await wait(() => innerWidth === 1300, 'the wide window');`);
+
   // Printing: every dot on the screen reaches the printer, once per copy.
   const print = await run(`
-    if (document.getElementById('printer').textContent) throw new Error('a printer before connecting');
     button('Connect printer').click();
     await wait(() => document.getElementById('printer').textContent === 'QL-570 ready', 'the printer is ready');
     if (!document.getElementById('connect').hidden) throw new Error('still offers to connect');
@@ -163,6 +202,27 @@ app.whenReady().then(async () => {
     return { says: document.getElementById('message').textContent, sent };`);
   assert.equal(print.says, 'Printed 2 labels.');
   assert.deepEqual(printed(print.sent), { black: 2 * made, lines: 2 * 271 }, 'the printer gets the dots on the screen');
+
+  await phone('with a printer', ['Save PDF', 'Print']);
+  // On the narrowest phones a long name gets its own row instead of running into the buttons.
+  window.setContentSize(320, 700);
+  assert.deepEqual(await run(`
+    await wait(() => innerWidth === 320, 'the narrowest window');
+    const printer = document.getElementById('printer'), keys = document.getElementById('keys').getBoundingClientRect.bind(document.getElementById('keys')), fits = [];
+    for (const [text, bad] of [['QL-820NWB ready', false], ['QL-820NWB has 62 × 100 mm (DK-11202)', false], ['QL-820NWB: LIBUSB_ERROR_ACCESS', true]]) {
+      printer.textContent = text;
+      printer.classList.toggle('bad', bad);
+      const range = document.createRange(); range.selectNodeContents(printer);
+      const words = range.getBoundingClientRect(), k = keys();
+      fits.push((words.right <= k.left || words.bottom <= k.top) && k.right <= innerWidth);
+    }
+    const short = document.getElementById('roll-short'), was = short.textContent;
+    short.textContent = '62 × 100 mm';
+    fits.push(short.scrollWidth <= short.clientWidth);
+    short.textContent = was;
+    return fits;`), [true, true, true, true], 'long printer names, and the size of the roll');
+  window.setContentSize(1300, 900);
+  await run(`await wait(() => innerWidth === 1300, 'the wide window');`);
 
   // The PDF holds the same dots on a page of 62 × 29 mm.
   const pdf = await run(`document.getElementById('pdf').click(); const s = await wait(() => saved[0], 'a PDF'); return { name: s.name, data: await bytes(s) };`);

@@ -13,7 +13,7 @@ const port = {
 };
 const device = {
   vendorId: 0x04f9, productId: 0x2028, serialNumber: 'fake', configuration: { interfaces: [port] },
-  async open() { if (open) throw new Error('Already open'); open = true; },
+  async open() { if (window.usbFault) throw new Error('Access denied'); if (open) throw new Error('Already open'); open = true; },
   async close() { open = false; },
   async claimInterface() {}, async releaseInterface() {},
   async transferOut(_, data) {

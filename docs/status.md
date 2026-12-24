@@ -37,7 +37,7 @@ The checklist from before the handover, with how each point was checked:
 - If the label changes during the few milliseconds between clicking Print or Save PDF and the drawing being ready, the previous drawing can be used: `redraw()` in `app.ts` returns early when a newer redraw has started.
 - Pictures that no label uses any more are never deleted, in any version.
 - A saved label or template in a backup is trusted once the file says it is ours; a hand-edited file can fail in odd ways.
-- On a narrow window the Print button wraps to a third line. It works, but it is not pretty.
+- In a window a little wider than 800 px, or with a long printer message, the Print button wraps to a second line.
 
 ## Next step
 

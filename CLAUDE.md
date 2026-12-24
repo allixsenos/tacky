@@ -37,7 +37,8 @@ Node runs the TypeScript directly (type stripping), so only erasable syntax: no 
 - **A push to `main` publishes.** The repo is public (`allixsenos/tacky`) and GitHub Actions puts `dist/site` on https://allixsenos.github.io/tacky/. Push and release only with Luka's explicit go-ahead.
 - **Releases go through release-please.** Commit messages are conventional (`feat:`, `fix:`, `docs:`, `chore:`), and `feat:`/`fix:` end up in the public changelog. Never change the version by hand. release-please keeps a pull request open. Merging it makes the release, the container on ghcr and the `.dmg`; only Luka decides that. `gh workflow run release.yml` builds both without publishing.
 - Do not copy code from `brother_ql_app` (CC BY-NC-SA) or `brother_ql` (GPL). The second may be run as a reference to compare output with.
-- Work directly on local `main` for now (Luka, 2026-12-24). Commit signing stays on.
+- **Work that Luka has not approved stays on a branch.** Once he approves it, squash it into one commit on `main` and push; no need to ask about the git steps themselves (12-24). git-governor allows this through `.claude/git-governor.json`, which is not in the repo. Commit signing stays on.
+- **Codex reviews every change before it goes to `main`** (12-24): commit on the branch, run `codex exec review --base main -m gpt-6.3-astra -c model_reasoning_effort='"high"' -c sandbox_mode='"read-only"'`, check each finding, fix what is real, commit, and review again. Three rounds at most. Then only trifles may be left, or Luka decides. Findings about code that the change does not touch go to a separate Claude agent on its own branch.
 - Say plainly what was not tested. Rendering checks are not paper.
 
 ## How it fits together
@@ -56,6 +57,7 @@ Node runs the TypeScript directly (type stripping), so only erasable syntax: no 
 - `src/web/pdf.ts` writes the PDF by hand from the canvas; `src/web/backup.ts` is export and import, and works with either back end.
 - **New versions:** `build.mjs` puts a `VERSION` in the page and in `version.txt`. `checkVersion()` in `app.ts` compares them and reloads when nobody is busy. What only the page knows goes along in sessionStorage (`Kept`): add to it when you add such state.
 - **The version** at the bottom of the sidebar comes from `package.json`, and its date from `CHANGELOG.md`. It opens the changelog, drawn by `changelog.ts`. release-please adds the new entries on top; 0.1.0 was written by hand.
+- **On a phone** (up to 800 px) `#bar` in the header is fixed to the bottom of the screen, and on a wide screen it is `display: contents`. A `filter` or `backdrop-filter` on the header would trap it there.
 - **Themes** are CSS only: `data-theme` on `<html>`, `slopstrap` unless localStorage has another `theme`, set before the first paint. There is no picker. `style.css` holds the colours as variables, and `slopstrap.css` overrides them. `--select` is for marks drawn on the label, which is white in every theme. A theme must never change what is drawn on the label.
 
 ## Style

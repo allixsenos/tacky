@@ -2,7 +2,7 @@
 <html lang="en" data-theme="slopstrap">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tacky</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='2' y='8' width='28' height='16' rx='4'/><path d='M8 16h9' stroke='white' stroke-width='3'/><path d='M21 13h5v6h-5z' fill='white'/></svg>">
   <link rel="stylesheet" href="app.css">
@@ -11,19 +11,23 @@
 <body>
   <header>
     <h1>Tacky</h1>
-    <label class="field">Roll <select id="roll"></select></label>
+    <label class="field" id="roll-field"><span>Roll</span> <select id="roll" aria-label="Roll"></select><b id="roll-short" aria-hidden="true"></b></label>
     <label class="field" id="length-field">Length <input id="length" type="number" min="19" max="1000" step="1"> mm</label>
-    <button id="turn" type="button">Turn label</button>
+    <button id="turn" type="button" title="Turn label" aria-label="Turn label"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="12" height="9" rx="1.5"/><path d="M9 6a8 8 0 0 1 11 8M20 14l2.4-2.8M20 14l-3-2.2"/></svg><span>Turn label</span></button>
     <span class="line">
       <button id="undo" type="button" class="icon" title="Undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M9 6 4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"/></svg></button>
       <button id="redo" type="button" class="icon" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24"><path d="m15 6 5 5-5 5M20 11H10a5 5 0 0 0 0 10h3"/></svg></button>
     </span>
     <span class="spacer"></span>
-    <span id="printer" role="status"></span>
-    <button id="connect" type="button" hidden>Connect printer</button>
-    <label class="field" id="copies-field">Copies <input id="copies" type="number" min="1" max="100" value="1"></label>
-    <button id="pdf" type="button">Save PDF</button>
-    <button id="print" type="button" class="primary">Print</button>
+    <div id="bar">
+      <span id="printer" role="status"></span>
+      <div id="keys">
+        <button id="connect" type="button" hidden>Connect printer</button>
+        <label class="field" id="copies-field"><span>Copies</span> <input id="copies" aria-label="Copies" type="number" min="1" max="100" value="1"></label>
+        <button id="pdf" type="button">Save PDF</button>
+        <button id="print" type="button" class="primary">Print</button>
+      </div>
+    </div>
   </header>
   <main>
     <section id="bench" aria-label="Label">

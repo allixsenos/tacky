@@ -199,6 +199,14 @@ function fitStock() {
   sheet.style.inset = `${top}px ${left}px`;
 }
 new ResizeObserver(() => drawing && fitStock()).observe(bench);
+// On a phone the bar and the message lie over the page, which leaves this much room for them.
+const covers = new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--bar', `${$('bar').offsetHeight}px`);
+  document.documentElement.style.setProperty('--said', `${messageLine.offsetHeight}px`);
+});
+// The border box, because the room for the phone's own controls is padding.
+covers.observe($('bar'), { box: 'border-box' });
+covers.observe(messageLine, { box: 'border-box' });
 
 const percent = (r: Rect) => {
   const { width, height } = drawing!.canvas;
@@ -386,6 +394,7 @@ function showPanels() {
   showSettings();
   const roll = getRoll(label.roll);
   $<HTMLSelectElement>('roll').value = roll.id;
+  $('roll-short').textContent = roll.name.replace(/ \(.*/, '');
   $('length-field').hidden = !isContinuous(roll);
   if (document.activeElement !== $('length')) $<HTMLInputElement>('length').value = String(label.lengthMm);
 }
@@ -652,6 +661,8 @@ $('length').oninput = () => {
 $('turn').onclick = () => change({ ...label, turned: !label.turned });
 
 const canPrint = !STANDALONE || !!backend.connect;
+// No browser on an iPhone or iPad can reach a USB printer. An iPad says it is a Mac.
+const onIphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
 printButton.hidden = $('copies-field').hidden = !canPrint;
 $('pdf').classList.toggle('primary', !canPrint);
 $('connect').onclick = async () => {
@@ -662,10 +673,11 @@ $('connect').onclick = async () => {
 function showPrinter() {
   $('connect').hidden = !backend.connect || printer.connected;
   if (!canPrint) {
-    $('printer').textContent = isSecureContext ? 'To print from here, use Chrome or Edge' : 'To print from here, open this page over https';
+    $('printer').textContent = onIphone ? 'Printing needs a computer' : isSecureContext ? 'To print from here, use Chrome or Edge' : 'To print from here, open this page over https';
     return;
   }
   const line = $('printer'), roll = printer.roll && printer.roll !== label.roll ? getRoll(printer.roll) : null;
+  line.classList.add('real'); // a real printer's state, not advice
   line.classList.toggle('bad', !printer.connected);
   line.textContent = printer.fault ? `${printer.model}: ${printer.fault}` : !printer.connected ? backend.connect ? '' : 'No printer found' : roll ? `${printer.model} has ${roll.name}` : `${printer.model} ready`;
 }
