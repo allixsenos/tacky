@@ -34,7 +34,7 @@ Node runs the TypeScript directly (type stripping), so only erasable syntax: no 
 - **Never break the live copy.** `npm run live` ships whatever is in the working tree, so run all the checks above and look at the change in a browser first. Then commit, run `npm run live`, and tell Luka. Open pages refresh themselves. That is the normal end of a feature.
 - **Never touch Luka's label data in tests.** Use a separate `LABEL_DATA`. To test a storage change, copy the data and test on the copy.
 - Labels, undo steps and saved labels already exist on disk. New fields in the label must be optional, or old labels must be converted when loaded.
-- **Publish nothing** (remote, hosting, release) without Luka's explicit go-ahead. There is no remote yet.
+- **A push to `main` publishes.** The repo is public (`allixsenos/tacky`) and GitHub Actions puts `dist/site` on https://allixsenos.github.io/tacky/. Push and release only with Luka's explicit go-ahead.
 - Do not copy code from `brother_ql_app` (CC BY-NC-SA) or `brother_ql` (GPL). The second may be run as a reference to compare output with.
 - Work directly on local `main` for now (Luka, 2026-12-24). Commit signing stays on.
 - Say plainly what was not tested. Rendering checks are not paper.

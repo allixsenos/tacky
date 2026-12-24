@@ -2,7 +2,7 @@
 
 Snapshot of 2026-12-24, written by the session that built the app as it handed over. Update this file whenever something here changes.
 
-Work happens on local `main`, which has everything from `feature/block-editor`. No remote. `mr register` failed for lack of a remote; run it when there is one.
+Public at https://github.com/allixsenos/tacky since 2026-12-24, MIT. A push to `main` runs the tests and publishes https://allixsenos.github.io/tacky/.
 
 ## Finished and in daily use (up to `8b7285e`)
 
@@ -15,7 +15,7 @@ Block editor with text, QR and picture blocks; dividers, dragging with feedback,
 ## Finished on 2026-12-24: "this can be just a web app"
 
 1. **Save PDF** (`src/web/pdf.ts`), in every version: written in the browser, one page exactly the size of the label, with the same 1-bit dots that print. No library.
-2. **A version without a back end** (`dist/site`, `src/web/browser.ts`): IndexedDB for labels, pictures and undo. `npm run site` serves it at http://localhost:5056. It is not hosted anywhere.
+2. **A version without a back end** (`dist/site`, `src/web/browser.ts`): IndexedDB for labels, pictures and undo. `npm run site` serves it at http://localhost:5056. It is hosted on GitHub Pages.
 3. **Export and import** in one JSON file (`src/web/backup.ts`), in every version, because clearing site data deletes everything. It holds the current label, the saved labels and their pictures, not the undo steps. Importing replaces the current label (undo brings it back). A saved label with a name already in use is added as "Name (2)".
 4. **WebUSB printing** with a "Connect printer" button. Safari and Firefox only get the PDF, and say so.
 5. **Slopstrap theme** (`src/web/slopstrap.css`). Later that day it became the default and the picker went away; `localStorage.theme = 'standard'` still gives the plain look. After https://slopstrap.mikelacher.com by Mike Lacher (MIT, credited in the CSS and the README). Visual style only.
@@ -55,10 +55,5 @@ Print one real label with Luka's go, first from http://localhost:5055 and then f
 - The Slopstrap theme while dragging a block, and its reduced-motion mode. The main screen, the frame picker and a narrow window were looked at.
 
 ## Later
-
-Only with Luka's decision:
-
-- Pick a licence. Then include the fonts' licence texts.
-- Choose where to host the web page. Nothing goes public without an explicit go.
 
 Ideas mentioned but not requested: custom label sizes and A4 sheets of labels, for people with other printers; a USB bridge for Docker on the Mac; signing the Mac app; Windows and Linux desktop builds by whoever wants them.

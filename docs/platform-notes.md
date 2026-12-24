@@ -73,7 +73,7 @@ Facts and traps found while building. "Checked" means it was tried here.
 - `hasFont()` compares text widths with a fallback font, so it needs no permission.
 - The Windows and Linux stock font names come from memory and were not checked on those systems.
 - Apple's fonts may not be redistributed, so they are only offered where they are installed.
-- 31 of the 33 bundled font packages are under the SIL Open Font License; Roboto Slab and Special Elite are under Apache 2.0. Ship the licence texts before publishing anything that contains the fonts.
+- 31 of the 33 bundled font packages are under the SIL Open Font License; Roboto Slab and Special Elite are under Apache 2.0. `build.mjs` collects their licence texts in `licences.txt`; keep that file with anything that contains the fonts.
 
 ## Other
 

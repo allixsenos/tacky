@@ -71,7 +71,7 @@ The old app lives in `~/dev/brother_ql_app` (http://localhost:5050) and stays as
 
 Luka uses the web version at http://localhost:5055 and wanted to "just refresh" to get a new version. Since 12-24 the page does that by itself. It runs outside Docker because containers on a Mac cannot reach USB printers.
 
-## Still open, for Luka
+## Publishing
 
-- A licence for this project. Needed before anyone else can contribute or it goes public.
-- Whether and where to host it. GitHub Pages would work; see `platform-notes.md`.
+- **MIT licence, public repo `allixsenos/tacky`, hosted on GitHub Pages** (12-24). The build puts all licence texts, the fonts' included, in `licences.txt` next to the page.
+- The full history and these notes are public too.

@@ -3,6 +3,9 @@
   "version": "0.1.2",
   "description": "Block-based label editor for Brother QL printers, as a desktop app or a web app",
   "private": true,
+  "license": "MIT",
+  "homepage": "https://allixsenos.github.io/tacky/",
+  "repository": "github:allixsenos/tacky",
   "type": "module",
   "main": "dist/desktop.mjs",
   "dependencies": {

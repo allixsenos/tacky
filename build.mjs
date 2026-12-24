@@ -1,10 +1,18 @@
 // Bundles the page and the back end into dist/.
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
+import pkg from './package.json' with { type: 'json' };
 
 await rm('dist', { recursive: true, force: true });
 const version = Date.now().toString(36); // the page compares its own with version.txt and refreshes itself
 const common = { bundle: true, minify: true, logLevel: 'warning' };
+// The licences of what ends up in the page: ours, the fonts' and the QR library's.
+const fonts = Object.keys(pkg.devDependencies).filter(name => name.startsWith('@fontsource/'));
+const licences = [
+  ['Tacky', await readFile('LICENSE', 'utf8')],
+  ['qrcode-generator', 'Copyright (c) 2009 Kazuhiko Arase\nMIT License, with the same terms as above.'],
+  ...await Promise.all(fonts.map(async name => [`Font: ${name.slice(12)}`, await readFile(`node_modules/${name}/LICENSE`, 'utf8')])),
+].map(([name, text]) => `${'='.repeat(78)}\n${name}\n${'='.repeat(78)}\n\n${text.trim()}\n`).join('\n');
 // The same page twice: `web` talks to the back end, `site` needs none.
 for (const outdir of ['dist/web', 'dist/site']) {
   await build({
@@ -19,6 +27,7 @@ for (const outdir of ['dist/web', 'dist/site']) {
   const page = await readFile('src/web/index.html', 'utf8');
   await writeFile(`${outdir}/index.html`, page.replace('"app.js"', `"app.js?v=${version}"`).replace('"app.css"', `"app.css?v=${version}"`));
   await writeFile(`${outdir}/version.txt`, version);
+  await writeFile(`${outdir}/licences.txt`, licences);
 }
 await build({
   ...common, minify: false, entryPoints: ['src/server/main.ts'], outfile: 'dist/main.mjs',
