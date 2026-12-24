@@ -10,6 +10,10 @@ The old app lives in `~/dev/brother_ql_app` (http://localhost:5050) and stays as
 
 "From scratch" means no code was copied. It is not a strict clean room: the same assistant had read and patched parts of the old app before.
 
+## Name
+
+**Tacky**, chosen on 12-24: sticky, and gaudy like its default theme. It was called Label Maker before. Only what people see was renamed; stored data keeps the old name.
+
 ## Scope
 
 - **Three kinds of block: text, picture, QR code.** No public API.
@@ -70,4 +74,4 @@ Luka uses the web version at http://localhost:5055 and wanted to "just refresh" 
 ## Still open, for Luka
 
 - A licence for this project. Needed before anyone else can contribute or it goes public.
-- Whether, where and under what name to host it.
+- Whether and where to host it. GitHub Pages would work; see `platform-notes.md`.

@@ -1,4 +1,6 @@
-# Label Maker
+# Tacky
+
+Called Label Maker until 2026-12-24. The old name stays in what is stored or sent (data folders, IndexedDB, `x-label-maker`, the `app` field of a backup): changing those would lose people's labels.
 
 A block-based label editor for Brother QL printers. TypeScript, one codebase, several forms: a web app with a small Node back end (container or plain Node), a Mac Electron app, and a static web page with no back end. Luka owns it and uses it daily.
 

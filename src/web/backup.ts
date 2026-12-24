@@ -17,8 +17,8 @@ export async function exportAll(backend: Backend, label: Label, templates: Templ
 /** Stores the pictures and returns the labels that use them. */
 export async function importAll(backend: Backend, file: Blob): Promise<{ label: Label; templates: Templates }> {
   let data: Backup;
-  try { data = JSON.parse(await file.text()); } catch { throw new Error('This file is not a Label Maker backup.'); }
-  if (data?.app !== 'label-maker') throw new Error('This file is not a Label Maker backup.');
+  try { data = JSON.parse(await file.text()); } catch { throw new Error('This file is not a Tacky backup.'); }
+  if (data?.app !== 'label-maker') throw new Error('This file is not a Tacky backup.');
   let labels = JSON.stringify({ label: data.label, templates: data.templates });
   for (const [id, base64] of Object.entries(data.images)) {
     const png = Uint8Array.from(atob(base64), c => c.charCodeAt(0));

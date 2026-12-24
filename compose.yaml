@@ -1,5 +1,5 @@
 services:
-  label-maker:
+  tacky:
     build: .
     ports: ["5055:5055"]   # anyone who can reach this port can print
     volumes: ["./data:/data"]   # labels, templates and pictures live here

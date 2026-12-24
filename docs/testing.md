@@ -51,7 +51,7 @@ In the job, each line of dots is `67 00 5a` and 90 bytes, mirrored.
 
 ```sh
 npx electron-builder --mac --dir -c.directories.output="$T/release"   # after npm run build; leaves release/ alone
-node tests/mac-app.mjs "$T/release/mac-arm64/Label Maker.app"
+node tests/mac-app.mjs "$T/release/mac-arm64/Tacky.app"
 ```
 
 The first start of a new build is slow. The script gives up after 60 seconds and always stops the app.

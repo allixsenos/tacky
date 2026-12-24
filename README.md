@@ -1,4 +1,4 @@
-# Label Maker
+# Tacky
 
 A block-based label editor for Brother QL label printers. It runs as a plain web page with no server, as a web app in a container, or as a Mac app, from the same code.
 

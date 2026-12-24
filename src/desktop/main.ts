@@ -10,11 +10,13 @@ import { macFonts } from './fonts.ts';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
+// Labels made before the app was called Tacky are in this folder.
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'label-maker'));
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let window: BrowserWindow | null = null;
 function open() {
-  window = new BrowserWindow({ width: 1180, height: 760, minWidth: 720, minHeight: 520, title: 'Label Maker' });
+  window = new BrowserWindow({ width: 1180, height: 760, minWidth: 720, minHeight: 520, title: 'Tacky' });
   window.on('closed', () => { window = null; });
   window.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   window.webContents.on('will-navigate', e => { if (!e.url.startsWith('app://label-maker/')) e.preventDefault(); });

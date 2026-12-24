@@ -31,6 +31,12 @@ Facts and traps found while building. "Checked" means it was tried here.
 - `requestDevice()` throws `NotFoundError` when the person closes the chooser. That is not an error to show.
 - A web page cannot open a raw network connection, so network printers always need the back end.
 
+## GitHub Pages
+
+- `dist/site` works there: https, only relative addresses, no back end. Tried on this computer in a `/tacky/` folder with files cached for 10 minutes, as Pages is said to do; not on Pages itself.
+- All project pages of one account share an address (`name.github.io`), so they share IndexedDB, localStorage and the permission to use the printer. An own domain avoids that.
+- Needs a public repository, or a paid plan for a private one.
+
 ## Browser storage
 
 - IndexedDB stores pictures as Blobs directly; no base64 needed. One table with named values is enough: `state`, `templates`, `image <id>`.

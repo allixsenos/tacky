@@ -1,5 +1,5 @@
 // Bundles the page and the back end into dist/.
-import { cp, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 
 await rm('dist', { recursive: true, force: true });
@@ -15,7 +15,9 @@ for (const outdir of ['dist/web', 'dist/site']) {
     ...common, entryPoints: { app: 'src/web/app.css' }, outdir, assetNames: 'fonts/[name]-[hash]',
     loader: { '.woff2': 'file', '.woff': 'empty' }, target: ['chrome123', 'firefox128', 'safari17.5'],
   });
-  await cp('src/web/index.html', `${outdir}/index.html`);
+  // The version in the address gets a new page past caches that still hold the old files.
+  const page = await readFile('src/web/index.html', 'utf8');
+  await writeFile(`${outdir}/index.html`, page.replace('"app.js"', `"app.js?v=${version}"`).replace('"app.css"', `"app.css?v=${version}"`));
   await writeFile(`${outdir}/version.txt`, version);
 }
 await build({

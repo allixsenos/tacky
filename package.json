@@ -1,5 +1,5 @@
 {
-  "name": "label-maker",
+  "name": "tacky",
   "version": "0.1.2",
   "description": "Block-based label editor for Brother QL printers, as a desktop app or a web app",
   "private": true,
@@ -66,8 +66,8 @@
     "node": ">=22.18"
   },
   "build": {
-    "appId": "guru.chaos.label-maker",
-    "productName": "Label Maker",
+    "appId": "guru.chaos.tacky",
+    "productName": "Tacky",
     "files": [
       "dist/**",
       "!dist/site/**",

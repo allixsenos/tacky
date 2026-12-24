@@ -716,7 +716,7 @@ function showApp() {
     el('p', { className: 'note' }, STANDALONE ? 'Your labels are kept only in this browser. Export them to keep a copy or to move them.' : 'All your labels and pictures in one file.'),
     el('div', { className: 'line' },
       el('button', { type: 'button', onclick: async () => {
-        try { download(await exportAll(backend, label, templates), 'label-maker-backup.json'); } catch (e) { complain(e); }
+        try { download(await exportAll(backend, label, templates), 'tacky-backup.json'); } catch (e) { complain(e); }
       } }, 'Export'),
       el('button', { type: 'button', onclick: () => file.click() }, 'Import')));
 }

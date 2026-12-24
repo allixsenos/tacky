@@ -30,6 +30,6 @@ http.createServer(async (req, res) => {
     if (!res.headersSent) res.writeHead(400);
     res.end();
   }
-}).listen(Number(PORT), HOST, () => console.log(`Label Maker is at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT} (data in ${data})`));
+}).listen(Number(PORT), HOST, () => console.log(`Tacky is at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT} (data in ${data})`));
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(0));

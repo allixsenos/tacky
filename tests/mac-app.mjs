@@ -1,4 +1,4 @@
-// `node tests/mac-app.mjs "<path>/Label Maker.app"`: starts a packaged app with its
+// `node tests/mac-app.mjs "<path>/Tacky.app"`: starts a packaged app with its
 // own empty data and no reachable printer, and checks that it works.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const dir = mkdtempSync(path.join(os.tmpdir(), 'label-maker-app-'));
-const app = spawn(path.join(process.argv[2], 'Contents/MacOS/Label Maker'),
+const app = spawn(path.join(process.argv[2], 'Contents/MacOS/Tacky'),
   [`--user-data-dir=${dir}/user`, '--remote-debugging-port=9350'],
   { stdio: 'ignore', env: { ...process.env, LABEL_DATA: `${dir}/data`, LABEL_PRINTER: 'tcp://127.0.0.1:9', LABEL_PRINTER_MODEL: 'QL-570' } });
 const stop = code => { app.once('exit', () => { rmSync(dir, { recursive: true, force: true }); process.exit(code); }); app.kill(); };

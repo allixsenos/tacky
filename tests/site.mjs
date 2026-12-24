@@ -189,7 +189,7 @@ app.whenReady().then(async () => {
     await wait(() => blocks() === 2 && button('Shelf'), 'the backup is back');
     await wait(() => dots() === ${made}, 'the same dots');
     give('backup', new File(['{}'], 'b.json'));
-    await wait(() => /not a Label Maker backup/.test(document.getElementById('message').textContent), 'refuses other files');
+    await wait(() => /not a Tacky backup/.test(document.getElementById('message').textContent), 'refuses other files');
     document.getElementById('undo').click();
     await wait(() => blocks() === 1, 'undo');
     return true;`);
