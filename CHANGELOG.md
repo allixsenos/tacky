@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.3.0](https://github.com/allixsenos/tacky/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+
+### Features
+
+* count usage with Umami, and explain it in a privacy policy ([83c4a63](https://github.com/allixsenos/tacky/commit/83c4a63c8d5c9aaaceadd7b33451b2571722703c))
+* move the line between two blocks with the arrow keys ([f229d4d](https://github.com/allixsenos/tacky/commit/f229d4d39046fd5fc2f0aabdad663fe2c2b1483c))
+* new phone layout, with Save PDF and Print always in reach at the bottom ([d2f317a](https://github.com/allixsenos/tacky/commit/d2f317ab7f72eb3b66b64197e390c571d0bcbfff))
+* show the release date next to the version ([77ef2a4](https://github.com/allixsenos/tacky/commit/77ef2a40e6de07bb46894682a928eae3527c59fb))
+* show the version in the sidebar, with the changelog behind it ([5022eac](https://github.com/allixsenos/tacky/commit/5022eac383d84d4210d1a9b7dc5abc0dc63734af))
+
+
+### Bug Fixes
+
+* a network printer that stops taking data no longer blocks later prints ([f229d4d](https://github.com/allixsenos/tacky/commit/f229d4d39046fd5fc2f0aabdad663fe2c2b1483c))
+* a QR code keeps its full white border next to a picture, a frame or a negative block ([f229d4d](https://github.com/allixsenos/tacky/commit/f229d4d39046fd5fc2f0aabdad663fe2c2b1483c))
+* importing a backup never changes your texts, and never replaces a saved label without asking ([f229d4d](https://github.com/allixsenos/tacky/commit/f229d4d39046fd5fc2f0aabdad663fe2c2b1483c))
+* never lose work when two windows save at once, or when you close Tacky right after a change ([f229d4d](https://github.com/allixsenos/tacky/commit/f229d4d39046fd5fc2f0aabdad663fe2c2b1483c))
+* never print when the printer does not say which roll is loaded, or takes only a part of the label ([f229d4d](https://github.com/allixsenos/tacky/commit/f229d4d39046fd5fc2f0aabdad663fe2c2b1483c))
+* other websites can no longer reach your copy of Tacky through a domain name, or show it inside their own page. If you gave Tacky a domain name, put it in LABEL_HOSTS ([f229d4d](https://github.com/allixsenos/tacky/commit/f229d4d39046fd5fc2f0aabdad663fe2c2b1483c))
+* print on the printer you picked, when the browser knows more than one ([f229d4d](https://github.com/allixsenos/tacky/commit/f229d4d39046fd5fc2f0aabdad663fe2c2b1483c))
+* show an open cover and other printer problems instead of "ready" ([f229d4d](https://github.com/allixsenos/tacky/commit/f229d4d39046fd5fc2f0aabdad663fe2c2b1483c))
+
 ## [0.2.0](https://github.com/allixsenos/tacky/compare/v0.1.2...v0.2.0) (2026-12-24)
 
 
