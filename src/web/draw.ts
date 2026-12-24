@@ -4,6 +4,7 @@ import qrcode from 'qrcode-generator';
 import type { Block, FrameStyle, ImageBlock, Label, Node, QrBlock, TextBlock } from '../shared/label.ts';
 import { blocks } from '../shared/label.ts';
 import { geometry } from '../shared/rolls.ts';
+import { hasFont } from './fonts.ts';
 import { drawFrame, frameMargins } from './frames.ts';
 
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -128,6 +129,7 @@ function drawText(ctx: CanvasRenderingContext2D, b: TextBlock, r: Rect, label: L
   const ink = dark ? WHITE : BLACK, paper = dark ? BLACK : WHITE;
   if (b.negative === 'block') { ctx.fillStyle = paper; ctx.fillRect(r.x, r.y, r.w, r.h); }
   if (!b.text.trim()) return;
+  if (!hasFont(b.font)) out.notes.push({ id: b.id, text: `This computer does not have ${b.font}, so the label uses another font.` });
 
   const room = inset(r, PAD);
   const hug = b.negative === 'text' ? 12 : 0; // the text's own black box

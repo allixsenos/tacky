@@ -39,6 +39,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 #bench { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; padding: 40px; min-height: 0; min-width: 0; position: relative; }
 #stock { position: relative; background: #fff; border-radius: 10px; box-shadow: 0 1px 2px #0004, 0 10px 28px #0003; touch-action: none; }
 #sheet { position: absolute; }
+#sheet.whole { box-shadow: 0 0 0 2px #1a4fd6; }
 #sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #message { min-height: 22px; text-align: center; max-width: 60ch; }
 #message.bad { color: var(--bad); }
@@ -61,7 +62,10 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 
 aside { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; }
 aside section { padding: 16px; border-bottom: 1px solid var(--line); display: grid; gap: 12px; }
-.head { display: flex; align-items: center; justify-content: space-between; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; }
+.tabs button { border-radius: 6px 0 0 6px; }
+.tabs button + button { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.tabs [aria-pressed=true] { background: var(--mark); border-color: var(--mark); color: var(--on-mark); }
 .stack { display: grid; gap: 4px; color: var(--quiet); }
 .stack > * { color: var(--ink); width: 100%; }
 textarea { resize: vertical; min-height: 74px; }

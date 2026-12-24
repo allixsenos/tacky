@@ -1,6 +1,6 @@
 {
   "name": "label-maker",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Block-based label editor for Brother QL printers, as a desktop app or a web app",
   "private": true,
   "type": "module",
@@ -71,7 +71,7 @@
       "!node_modules/@node-usb/usb-{linux,win32}*/**"
     ],
     "directories": {
-      "output": "release"
+      "output": "release/${version}"
     },
     "mac": {
       "category": "public.app-category.utilities",

@@ -7,7 +7,7 @@ import type { PrinterState } from '../server/printer.ts';
 import type { State } from '../server/store.ts';
 import { type Drawing, drawLabel, prepare, type Rect, toBits } from './draw.ts';
 import { el } from './el.ts';
-import { canReadLocalFonts, FONT_GROUPS, type Font, localFonts } from './fonts.ts';
+import { canReadLocalFonts, type Font, localFonts, suggestedFonts } from './fonts.ts';
 import { closePicker, openPicker, type Option } from './picker.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -16,6 +16,7 @@ const printButton = $<HTMLButtonElement>('print'), copies = $<HTMLInputElement>(
 
 let label: Label = newLabel();
 let selected = label.root.kind === 'split' ? '' : label.root.id;
+let scope: 'block' | 'label' = 'block'; // what the side panel is about
 let remember = true;
 let templates: Record<string, Label> = {};
 let drawing: Drawing | null = null;
@@ -53,6 +54,7 @@ function save() {
 function change(next: Label, { quiet = false } = {}) {
   label = next;
   if (!findBlock(label.root, selected)) selected = blocks(label.root)[0].id;
+  if (label.root.kind !== 'split') scope = 'block';
   say('');
   save();
   if (!quiet) showPanels();
@@ -62,9 +64,10 @@ const withRoot = (root: Node): Label => ({ ...label, root });
 const withBlock = <T extends Block>(b: T, patch: Partial<T>): Label =>
   withRoot(replaceBlock(label.root, b.id, now => ({ ...now, ...patch }) as Block));
 
-function select(id: string) {
-  if (id === selected) return;
+function select(id: string, about: typeof scope = 'block') {
+  if (id === selected && about === scope) return;
   selected = id;
+  scope = about;
   showPanels();
   showOverlay();
 }
@@ -75,8 +78,9 @@ function add(targetId: string, side: Side, added: Block) {
   const share = added.kind === 'text' ? 0.5
     : side === 'left' || side === 'right' ? Math.min(0.5, box.h / box.w) : Math.min(0.6, Math.max(0.3, box.w / box.h));
   selected = added.id;
+  scope = 'block';
   change(withRoot(replaceBlock(label.root, targetId, t => place(t, side, added, share))));
-  $('block-panel').querySelector<HTMLElement>('textarea')?.focus();
+  $('settings-panel').querySelector<HTMLElement>('textarea')?.focus();
 }
 
 function pickFile(): Promise<File | null> {
@@ -147,20 +151,20 @@ function showOverlay() {
 
   for (const [id, box] of drawing.boxes) {
     const b = findBlock(label.root, id)!;
-    const node = el('button', { type: 'button', className: `block${id === selected ? ' selected' : ''}` });
+    const node = el('button', { type: 'button', className: `block${id === selected && scope === 'block' ? ' selected' : ''}` });
     node.dataset.id = id;
     node.setAttribute('aria-label', `${KIND[b.kind]} block`);
     Object.assign(node.style, percent(box));
     const empty = b.kind === 'qr' && !b.data.trim() ? 'Empty QR code' : b.kind === 'text' && !b.text.trim() ? 'Empty text' : '';
     if (empty) node.append(el('span', { className: 'hint' }, empty));
-    node.onfocus = () => { if (id !== selected) select(id); };
+    node.onfocus = () => select(id);
     node.onpointerdown = e => startMove(e, id);
     node.onkeydown = e => {
       if ((e.key === 'Delete' || e.key === 'Backspace') && drawing!.boxes.size > 1) { e.preventDefault(); change(withRoot(removeBlock(label.root, id))); }
     };
-    node.ondblclick = () => $('block-panel').querySelector<HTMLElement>('textarea')?.focus();
+    node.ondblclick = () => $('settings-panel').querySelector<HTMLElement>('textarea')?.focus();
     sheet.append(node);
-    if (id === selected && focused) node.focus();
+    if (id === selected && focused && scope === 'block') node.focus();
   }
 
   for (const s of drawing.splits) {
@@ -178,8 +182,9 @@ function showOverlay() {
     sheet.append(bar);
   }
 
+  sheet.classList.toggle('whole', scope === 'label');
   const box = drawing.boxes.get(selected);
-  if (!box) return;
+  if (!box || scope === 'label') return;
   const spots: [Side, number, number][] = [
     ['left', box.x, box.y + box.h / 2], ['right', box.x + box.w, box.y + box.h / 2],
     ['above', box.x + box.w / 2, box.y], ['below', box.x + box.w / 2, box.y + box.h],
@@ -211,6 +216,10 @@ function showMenu(side: Side, left: string, top: string) {
   sheet.append(menu);
   menu.querySelector('button')!.focus();
 }
+// Clicking beside the blocks is about the label itself.
+bench.addEventListener('pointerdown', e => {
+  if ((e.target === bench || e.target === stock) && label.root.kind === 'split') select(selected, 'label');
+});
 document.addEventListener('pointerdown', e => {
   if (!(e.target as Element).closest('.menu, .add')) sheet.querySelector('.menu')?.remove();
 });
@@ -267,52 +276,105 @@ function choices<V>(title: string, list: readonly (readonly [V, string])[], now:
 }
 
 function showPanels() {
-  showBlockPanel();
-  showLabelPanel();
+  showSettings();
   const roll = getRoll(label.roll);
   $<HTMLSelectElement>('roll').value = roll.id;
   $('length-field').hidden = !isContinuous(roll);
   if (document.activeElement !== $('length')) $<HTMLInputElement>('length').value = String(label.lengthMm);
 }
 
-function showBlockPanel() {
-  const b = findBlock(label.root, selected)!, many = blocks(label.root).length > 1;
-  const settings: Element[] = [];
-  if (b.kind === 'text') {
-    const text = el('textarea', { value: b.text, rows: 3, oninput: () => change(withBlock(b, { text: text.value }), { quiet: true }) });
-    // Read the block afresh on click: typing does not rebuild this panel.
-    const now = () => findBlock(label.root, b.id) as typeof b;
-    settings.push(el('label', { className: 'stack' }, 'Text', text), el('div', { className: 'rows' },
-      setting('Font', b.font, () => pickFont(now())),
-      setting('Size', '', () => pickSize(now()), 'size-value'),
-      setting('Position', `${b.valign === 'middle' ? '' : `${b.valign} `}${b.align}`.replace(/^./, c => c.toUpperCase()), () => pickPosition(now())),
-      setting('Frame', frameName(b.frame), () => choices('Frame', FRAMES, now().frame, frame => withBlock(now(), { frame }))),
-      b.frame === 'none' ? '' : setting('Frame around', b.frameAround === 'text' ? 'The text' : 'The whole block', () =>
-        choices('Frame around', [['text', 'The text'], ['block', 'The whole block']] as const, now().frameAround, frameAround => withBlock(now(), { frameAround }))),
-      setting('Negative', { off: 'Off', block: 'Whole block', text: 'Just the text' }[b.negative], () =>
-        choices('Negative', [['off', 'Off'], ['block', 'Whole block'], ['text', 'Just the text']] as const, now().negative, negative => withBlock(now(), { negative }))),
-    ));
-  } else if (b.kind === 'qr') {
-    const data = el('textarea', { value: b.data, rows: 3, placeholder: 'https://', oninput: () => change(withBlock(b, { data: data.value }), { quiet: true }) });
-    settings.push(el('label', { className: 'stack' }, 'Link or text', data));
-  } else {
-    const threshold = el('input', { type: 'range', min: '5', max: '95', value: String(b.threshold), oninput: () => change(withBlock(b, { threshold: Number(threshold.value) }), { quiet: true }) });
-    const now = () => findBlock(label.root, b.id) as typeof b;
-    settings.push(
-      el('button', { type: 'button', onclick: async () => { try { const image = await uploadImage(); if (image) change(withBlock(now(), { image })); } catch (e) { complain(e); } } }, 'Choose another picture'),
-      el('div', { className: 'rows' },
-        setting('Size', b.scale === 'fit' ? 'Show all of it' : 'Fill the block', () =>
-          choices('Picture size', [['fit', 'Show all of it'], ['fill', 'Fill the block']] as const, now().scale, scale => withBlock(now(), { scale }))),
-        setting('Shading', b.tone === 'dither' ? 'Dots, for photos' : 'Solid, for logos', () =>
-          choices('Shading', [['threshold', 'Solid, for logos'], ['dither', 'Dots, for photos']] as const, now().tone, tone => withBlock(now(), { tone }))),
-        setting('Negative', b.negative ? 'On' : 'Off', () =>
-          choices('Negative', [[false, 'Off'], [true, 'On']] as const, now().negative, negative => withBlock(now(), { negative })))),
-      el('label', { className: 'stack' }, 'Darkness', threshold));
+type Text = Extract<Block, { kind: 'text' }>;
+
+/** Frame and negative as one setting each. A label with a single block has no
+ *  use for "this block" next to "the whole label", so there they are the same;
+ *  with more blocks the panel is about one or the other. */
+function lookSettings(): HTMLElement[] {
+  const block = findBlock(label.root, selected)!;
+  type Around = 'text' | 'block' | 'label';
+  type Look = { frame: FrameStyle; around: Around; negative: 'off' | Around };
+  const ONLY_LABEL = scope === 'label', single = label.root.kind !== 'split';
+  const whole = ['label', 'The whole label'] as const, text = ['text', 'Just the text'] as const;
+
+  const read = (): Look => {
+    const b = findBlock(label.root, block.id)!;
+    const own = b.kind === 'text' ? b : null;
+    const inverted = b.kind === 'text' ? b.negative === 'block' : b.kind === 'image' && b.negative;
+    if (ONLY_LABEL) return { frame: label.frame, around: 'label', negative: label.negative ? 'label' : 'off' };
+    if (!single) return { frame: own?.frame ?? 'none', around: own?.frameAround ?? 'block', negative: own?.negative === 'text' ? 'text' : inverted ? 'block' : 'off' };
+    return {
+      frame: label.frame !== 'none' ? label.frame : own?.frame ?? 'none',
+      around: label.frame !== 'none' || own?.frameAround !== 'text' ? 'label' : 'text',
+      negative: label.negative !== inverted ? 'label' : own?.negative === 'text' ? 'text' : 'off',
+    };
+  };
+  const write = (l: Look): Label => {
+    if (ONLY_LABEL) return { ...label, frame: l.frame, negative: l.negative === 'label' };
+    const root = replaceBlock(label.root, block.id, b => {
+      if (b.kind === 'image') return { ...b, negative: l.negative === 'block' };
+      if (b.kind !== 'text') return b;
+      const around = l.around === 'text' ? 'text' : 'block';
+      return { ...b, frame: l.around === 'label' ? 'none' : l.frame, frameAround: around, negative: l.negative === 'label' ? 'off' : l.negative };
+    });
+    return single ? { ...label, root, frame: l.around === 'label' ? l.frame : 'none', negative: l.negative === 'label' } : { ...label, root };
+  };
+
+  const now = read(), out: HTMLElement[] = [];
+  const places = block.kind !== 'text' || ONLY_LABEL ? [] : [text, single ? whole : ['block', 'This block'] as const];
+  if (ONLY_LABEL || single || block.kind === 'text') {
+    out.push(setting('Frame', frameName(now.frame), () => choices('Frame', FRAMES, read().frame, frame => write({ ...read(), frame }))));
+    if (now.frame !== 'none' && places.length) out.push(setting('Frame around', places.find(([v]) => v === now.around)![1], () =>
+      choices('Frame around', places, read().around, around => write({ ...read(), around }))));
   }
-  $('block-panel').replaceChildren(
-    el('div', { className: 'head' }, el('h2', {}, KIND[b.kind]),
-      many && el('button', { type: 'button', onclick: () => change(withRoot(removeBlock(label.root, b.id))) }, 'Remove')),
-    ...settings.filter(Boolean), el('p', { className: 'note', id: 'block-note' }));
+  if (ONLY_LABEL || single || block.kind !== 'qr') {
+    const options: (readonly [Look['negative'], string])[] = places.length ? [['off', 'Off'], places[1], places[0]] : [['off', 'Off'], [ONLY_LABEL || single ? 'label' : 'block', 'On']];
+    out.push(setting('Negative', options.find(([v]) => v === now.negative)![1], () =>
+      choices('Negative', options, read().negative, negative => write({ ...read(), negative }))));
+  }
+  return out;
+}
+
+function showSettings() {
+  const b = findBlock(label.root, selected)!, many = label.root.kind === 'split';
+  const parts: (Element | false)[] = [];
+  if (many) {
+    const tab = (about: typeof scope, name: string) => {
+      const t = el('button', { type: 'button', onclick: () => select(selected, about) }, name);
+      t.setAttribute('aria-pressed', String(scope === about));
+      return t;
+    };
+    parts.push(el('div', { className: 'tabs' }, tab('block', KIND[b.kind]), tab('label', 'Whole label')));
+  }
+  if (scope === 'label') {
+    parts.push(el('div', { className: 'rows' }, ...lookSettings()));
+  } else {
+    if (b.kind === 'text') {
+      const text = el('textarea', { value: b.text, rows: 3, oninput: () => change(withBlock(b, { text: text.value }), { quiet: true }) });
+      // Read the block afresh on click: typing does not rebuild this panel.
+      const now = () => findBlock(label.root, b.id) as Text;
+      parts.push(el('label', { className: 'stack' }, 'Text', text), el('div', { className: 'rows' },
+        setting('Font', b.font, () => pickFont(now())),
+        setting('Size', '', () => pickSize(now()), 'size-value'),
+        setting('Position', `${b.valign === 'middle' ? '' : `${b.valign} `}${b.align}`.replace(/^./, c => c.toUpperCase()), () => pickPosition(now())),
+        ...lookSettings()));
+    } else if (b.kind === 'qr') {
+      const data = el('textarea', { value: b.data, rows: 3, placeholder: 'https://', oninput: () => change(withBlock(b, { data: data.value }), { quiet: true }) });
+      parts.push(el('label', { className: 'stack' }, 'Link or text', data), !many && el('div', { className: 'rows' }, ...lookSettings()));
+    } else {
+      const threshold = el('input', { type: 'range', min: '5', max: '95', value: String(b.threshold), oninput: () => change(withBlock(b, { threshold: Number(threshold.value) }), { quiet: true }) });
+      const now = () => findBlock(label.root, b.id) as typeof b;
+      parts.push(
+        el('button', { type: 'button', onclick: async () => { try { const image = await uploadImage(); if (image) change(withBlock(now(), { image })); } catch (e) { complain(e); } } }, 'Choose another picture'),
+        el('div', { className: 'rows' },
+          setting('Size', b.scale === 'fit' ? 'Show all of it' : 'Fill the block', () =>
+            choices('Picture size', [['fit', 'Show all of it'], ['fill', 'Fill the block']] as const, now().scale, scale => withBlock(now(), { scale }))),
+          setting('Shading', b.tone === 'dither' ? 'Dots, for photos' : 'Solid, for logos', () =>
+            choices('Shading', [['threshold', 'Solid, for logos'], ['dither', 'Dots, for photos']] as const, now().tone, tone => withBlock(now(), { tone }))),
+          ...lookSettings()),
+        el('label', { className: 'stack' }, 'Darkness', threshold));
+    }
+    parts.push(many && el('button', { type: 'button', onclick: () => change(withRoot(removeBlock(label.root, b.id))) }, `Remove this ${b.kind === 'text' ? 'text' : KIND[b.kind].replace('Picture', 'picture')}`));
+  }
+  $('settings-panel').replaceChildren(...parts.filter(p => p !== false), el('p', { className: 'note', id: 'block-note' }));
   showNotes();
 }
 
@@ -321,31 +383,31 @@ function showNotes() {
   const size = drawing.textSizes.get(selected), b = findBlock(label.root, selected);
   const value = document.getElementById('size-value');
   if (value && b?.kind === 'text') value.textContent = b.size === 'fit' ? `Fit${size ? ` (${size})` : ''}` : size && size < b.size ? `${b.size}, shrunk to ${size}` : String(b.size);
-  const note = $('block-note'), problem = drawing.problems.find(p => p.id === selected);
-  note.textContent = (problem ?? drawing.notes.find(n => n.id === selected))?.text ?? '';
+  const here = (n: { id: string }) => scope === 'label' || n.id === selected;
+  const note = $('block-note'), problem = drawing.problems.find(here);
+  note.textContent = (problem ?? drawing.notes.find(here))?.text ?? '';
   note.classList.toggle('bad', !!problem);
   printButton.disabled = printing || drawing.problems.length > 0;
   printButton.title = drawing.problems[0]?.text ?? '';
 }
 
-type Text = Extract<Block, { kind: 'text' }>;
-
 function pickFont(b: Text) {
+  const suggested = suggestedFonts(), shown = new Set(suggested.flatMap(([, fonts]) => fonts.map(f => f.family)));
   const option = (f: Font): Option => ({ name: f.family, label: withBlock(b, { font: f.family, weight: f.weight }), current: f.family === b.font });
   const more = el('button', {
     type: 'button', hidden: !canReadLocalFonts(), onclick: async () => {
       more.disabled = true;
       more.textContent = 'Reading fonts…';
       try {
-        const fonts = await localFonts();
+        const fonts = (await localFonts()).filter(f => !shown.has(f.family));
         if (!fonts.length) throw new Error('This browser did not share its fonts.');
         more.remove();
-        picker.addGroup({ title: 'Fonts on this computer', options: fonts.map(option) });
+        picker.addGroup({ title: 'All other fonts on this computer', options: fonts.map(option) });
         [...document.querySelectorAll('#picker h3')].at(-1)?.scrollIntoView({ behavior: 'smooth' });
       } catch (e) { closePicker(); complain(e); }
     },
-  }, 'Show fonts on this computer');
-  const picker = openPicker('Font', FONT_GROUPS.map(([title, fonts]) => ({ title, options: fonts.map(option) })), change, [more]);
+  }, 'Show all fonts');
+  const picker = openPicker('Font', suggested.map(([title, fonts]) => ({ title, options: fonts.map(option) })), change, [more]);
 }
 
 const SIZES = [24, 36, 48, 64, 80, 100, 130, 160, 200];
@@ -373,15 +435,8 @@ function pickPosition(b: Text) {
   $('picker').querySelector<HTMLElement>('.tiles')!.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))';
 }
 
-function showLabelPanel() {
-  const keep = el('input', { type: 'checkbox', checked: remember, onchange: () => { remember = keep.checked; save(); } });
-  $('label-panel').replaceChildren(el('h2', {}, 'Whole label'), el('div', { className: 'rows' },
-    setting('Frame', frameName(label.frame), () => choices('Frame around the label', FRAMES, label.frame, frame => ({ ...label, frame }))),
-    setting('Negative', label.negative ? 'On' : 'Off', () => choices('Negative label', [[false, 'Off'], [true, 'On']] as const, label.negative, negative => ({ ...label, negative }))),
-  ), el('label', { className: 'line' }, keep, 'Remember this label for next time'));
-}
-
 function showTemplates() {
+  const keep = el('input', { type: 'checkbox', checked: remember, onchange: () => { remember = keep.checked; save(); } });
   const name = el('input', { placeholder: 'Name', maxLength: 80 });
   name.setAttribute('aria-label', 'Template name');
   const store = async (n: string, l: Label | null) => {
@@ -395,7 +450,7 @@ function showTemplates() {
         type: 'button', onclick: () => { if (remove.textContent === 'Delete') { remove.textContent = 'Really delete?'; setTimeout(() => { remove.textContent = 'Delete'; }, 3000); } else store(n, null); },
       }, 'Delete');
       return el('div', { className: 'line' }, el('button', { type: 'button', className: 'name', onclick: () => change(templates[n]) }, n), remove);
-    }));
+    }), el('label', { className: 'line' }, keep, 'Reopen the last label next time'));
 }
 
 // --- the top bar ------------------------------------------------------------------------
