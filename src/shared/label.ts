@@ -19,7 +19,11 @@ export type TextBlock = {
   frame: FrameStyle; frameAround: 'text' | 'block';
   negative: 'off' | 'block' | 'text';
 };
-export type QrBlock = { id: string; kind: 'qr'; data: string };
+export type QrBlock = {
+  id: string; kind: 'qr'; data: string;
+  // Plain text under the code. Labels saved before this existed have neither.
+  caption?: 'off' | 'content' | 'own'; ownCaption?: string;
+};
 export type ImageBlock = {
   id: string; kind: 'image'; image: string;
   scale: 'fit' | 'fill'; tone: 'threshold' | 'dither'; threshold: number; negative: boolean;

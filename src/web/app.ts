@@ -358,7 +358,15 @@ function showSettings() {
         ...lookSettings()));
     } else if (b.kind === 'qr') {
       const data = el('textarea', { value: b.data, rows: 3, placeholder: 'https://', oninput: () => change(withBlock(b, { data: data.value }), { quiet: true }) });
-      parts.push(el('label', { className: 'stack' }, 'Link or text', data), !many && el('div', { className: 'rows' }, ...lookSettings()));
+      const now = () => findBlock(label.root, b.id) as typeof b;
+      const captions = [['off', 'Nothing'], ['content', 'The link or text itself'], ['own', 'Your own text']] as const;
+      const caption = b.caption ?? 'off';
+      const own = el('textarea', { value: b.ownCaption ?? '', rows: 2, oninput: () => change(withBlock(b, { ownCaption: own.value }), { quiet: true }) });
+      parts.push(el('label', { className: 'stack' }, 'Link or text', data), el('div', { className: 'rows' },
+        setting('Under the code', captions.find(([v]) => v === caption)![1], () => choices('Under the code', captions, now().caption ?? 'off', c =>
+          withBlock(now(), { caption: c, ...(c === 'own' && !now().ownCaption ? { ownCaption: 'Scan me' } : {}) }))),
+        ...(many ? [] : lookSettings())),
+        caption === 'own' && el('label', { className: 'stack' }, 'Your text under the code', own));
     } else {
       const threshold = el('input', { type: 'range', min: '5', max: '95', value: String(b.threshold), oninput: () => change(withBlock(b, { threshold: Number(threshold.value) }), { quiet: true }) });
       const now = () => findBlock(label.root, b.id) as typeof b;

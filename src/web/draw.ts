@@ -37,7 +37,8 @@ async function loadImage(id: string) {
 /** Loads the fonts and images a label needs; call before drawLabel. */
 export async function prepare(label: Label) {
   await Promise.all(blocks(label.root).map(b =>
-    b.kind === 'text' ? document.fonts.load(`${b.weight} 40px "${b.font}"`, b.text || 'a').catch(() => {})
+    b.kind === 'qr' && captionOf(b) ? document.fonts.load(captionFont(40), captionOf(b)).catch(() => {})
+      : b.kind === 'text' ? document.fonts.load(`${b.weight} 40px "${b.font}"`, b.text || 'a').catch(() => {})
       : b.kind === 'image' ? loadImage(b.image) : null));
 }
 
@@ -185,6 +186,31 @@ function drawText(ctx: CanvasRenderingContext2D, b: TextBlock, r: Rect, label: L
 
 // --- QR -----------------------------------------------------------------------
 
+// The text under a code has one fixed face, narrow and clear when small.
+const captionFont = (size: number) => `600 ${size}px Barlow, sans-serif`;
+const CAPTION_SIZES = [34, 30, 26, 22, 19, 17]; // 17 dots is about 1.5 mm
+const CAPTION_LINES = 5;
+type Caption = { size: number; lines: string[]; h: number };
+const captionOf = (b: QrBlock) => (b.caption === 'content' ? b.data : b.caption === 'own' ? b.ownCaption ?? '' : '').trim();
+
+/** Breaks text to a width: at spaces, or after the signs in a web address, or
+ *  anywhere if a piece is still too long. */
+function breakLines(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
+  const wide = (s: string) => ctx.measureText(s.trimEnd()).width > width;
+  return text.split('\n').flatMap(typed => {
+    const lines: string[] = [];
+    let line = '';
+    for (const piece of typed.split(/(?<=[\s/?&=._:-])/)) {
+      if (line && wide(line + piece)) { lines.push(line); line = ''; }
+      for (const ch of piece) {
+        if (line && wide(line + ch)) { lines.push(line); line = ''; }
+        line += ch;
+      }
+    }
+    return [...lines, line].map(l => l.trim());
+  });
+}
+
 function makeQr(data: string) {
   const make = (version: number, level: 'L' | 'M' | 'Q' | 'H') => {
     const q = qrcode(version as Parameters<typeof qrcode>[0], level);
@@ -209,16 +235,45 @@ function drawQr(ctx: CanvasRenderingContext2D, b: QrBlock, r: Rect, label: Label
   // Always black on white, with a white border so scanners find the edge. Next
   // to black it needs the full 4 squares; on white paper 2 are enough.
   const quiet = label.negative || label.frame !== 'none' ? 4 : 2;
-  const dot = Math.floor(Math.min(r.w, r.h) / (n + 2 * quiet));
+  const dotFor = (h: number) => Math.floor(Math.min(r.w, h) / (n + 2 * quiet));
+
+  // The caption that costs the code least, and of those the largest.
+  const text = captionOf(b);
+  let caption: Caption | null = null;
+  if (text) {
+    const options = CAPTION_SIZES.map((size): Caption => {
+      ctx.font = captionFont(size);
+      const lines = breakLines(ctx, text, r.w - 2 * PAD);
+      return { size, lines, h: Math.ceil(lines.length * size * 1.1) + PAD };
+    });
+    const good = options.filter(o => o.lines.length <= CAPTION_LINES);
+    caption = good.reduce<Caption | null>((best, o) => best && dotFor(r.h - best.h) >= dotFor(r.h - o.h) ? best : o, null);
+    if (!caption) {
+      caption = options.at(-1)!;
+      caption.lines = caption.lines.slice(0, CAPTION_LINES);
+      caption.lines[CAPTION_LINES - 1] = caption.lines[CAPTION_LINES - 1].slice(0, -1) + '…';
+      caption.h = Math.ceil(CAPTION_LINES * caption.size * 1.1) + PAD;
+      out.notes.push({ id: b.id, text: 'The text under the code is too long and was cut off.' });
+    }
+  }
+
+  const below = caption?.h ?? 0, dot = dotFor(r.h - below);
   if (dot < 2) { out.problems.push({ id: b.id, text: 'The QR code is too small to scan. Give it more room.' }); return; }
   if (dot < 4) out.notes.push({ id: b.id, text: 'This QR code is small. Give it more room or shorten the content.' });
   const side = dot * (n + 2 * quiet);
-  const x = Math.round(r.x + (r.w - side) / 2), y = Math.round(r.y + (r.h - side) / 2);
+  const x = Math.round(r.x + (r.w - side) / 2), y = Math.round(r.y + (r.h - side - below) / 2);
   ctx.fillStyle = WHITE;
   ctx.fillRect(x, y, side, side);
   ctx.fillStyle = BLACK;
   for (let row = 0; row < n; row++) for (let col = 0; col < n; col++)
     if (qr.isDark(row, col)) ctx.fillRect(x + (col + quiet) * dot, y + (row + quiet) * dot, dot, dot);
+
+  if (caption) {
+    ctx.fillStyle = label.negative ? WHITE : BLACK;
+    ctx.font = captionFont(caption.size);
+    ctx.textAlign = 'center';
+    caption.lines.forEach((line, i) => ctx.fillText(line, r.x + r.w / 2, y + side + caption.size * (0.8 + i * 1.1)));
+  }
 }
 
 // --- images -------------------------------------------------------------------

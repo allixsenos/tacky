@@ -16,6 +16,8 @@ Labels, saved labels and pictures are plain files in `./data`, so they survive r
 
 Without Docker: `npm install && npm start`. It then listens on this computer only and keeps its files in `~/.local/share/label-maker`.
 
+On a Mac, containers cannot reach USB printers. Use `./live.sh` there, and `npm run live` to update it while it runs.
+
 | Variable | Default | |
 |---|---|---|
 | `PORT`, `HOST` | `5055`, `127.0.0.1` | where to listen |

@@ -30,6 +30,18 @@ async function run() {
     check(scan(d.canvas) === url, `QR does not scan: frame ${frame}, negative ${negative}`);
   }
 
+  // Text under a code: the code still scans, and the text is really there.
+  const count = (c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] < 128 ? 1 : 0; return n; };
+  for (const negative of [false, true]) for (const share of [0.3, 0.45, 1]) for (const [caption, ownCaption] of [['content', ''], ['own', 'Skeniraj me'], ['own', 'Prvi red\nDrugi red'], ['own', 'vrlo dugačak tekst '.repeat(60)]] as const) {
+    const q = { ...qrBlock(), data: url, caption, ownCaption };
+    const label: Label = { ...newLabel(), negative, root: share === 1 ? q : place(textBlock('A'), 'right', q, share) };
+    await prepare(label);
+    const d = drawLabel(label), what = `caption ${caption} "${ownCaption.slice(0, 12)}" at ${share}, negative ${negative}`;
+    check(!d.problems.length && scan(d.canvas) === url, `QR does not scan: ${what} ${d.problems[0]?.text ?? ''}`);
+    check(d.notes.some(n => n.text.includes('cut off')) === (ownCaption.length > 100), `wrong cut-off note: ${what}`);
+    check(count(d.canvas) !== count(drawLabel({ ...label, root: share === 1 ? { ...q, caption: 'off' } : place(textBlock('A'), 'right', { ...q, caption: 'off' }, share) }).canvas), `no caption: ${what}`);
+  }
+
   // A fitted text stays inside its block, on one line, whatever is around it.
   for (const [frame] of FRAMES) for (const frameAround of ['text', 'block'] as const) for (const negative of ['off', 'block', 'text'] as const) {
     const t = { ...textBlock('Spool gj'), frame, frameAround, negative }, label = { ...newLabel(), root: place(t, 'below', textBlock(' ')) };
