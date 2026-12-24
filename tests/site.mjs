@@ -226,10 +226,11 @@ app.whenReady().then(async () => {
   // The version at the bottom of the sidebar opens the changelog.
   await run(`
     const release = document.getElementById('release'), dialog = document.getElementById('picker');
-    if (release.textContent !== 'Tacky ${JSON.parse(readFileSync('package.json', 'utf8')).version}') throw new Error('the version: ' + release.textContent);
+    const version = '${JSON.parse(readFileSync('package.json', 'utf8')).version}';
+    if (!release.textContent.startsWith('v' + version + ' ') || !/ [A-Z][a-z]{2} \\d{1,2} \\d{4}$/.test(release.textContent)) throw new Error('the version: ' + release.textContent);
     release.click();
     const versions = [...dialog.querySelectorAll('h3')].map(h => h.textContent.split(' ')[0]);
-    if (!dialog.open || versions.at(-1) !== '0.1.0' || !versions.includes(release.textContent.slice(6))) throw new Error('the changelog: ' + versions);
+    if (!dialog.open || versions.at(-1) !== '0.1.0' || !versions.includes(version)) throw new Error('the changelog: ' + versions);
     if (/\\*\\*|\\]\\(|^#/m.test(dialog.innerText)) throw new Error('raw Markdown in the changelog');
     dialog.close();`);
 

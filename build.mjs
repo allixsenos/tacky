@@ -5,6 +5,10 @@ import pkg from './package.json' with { type: 'json' };
 
 await rm('dist', { recursive: true, force: true });
 const version = Date.now().toString(36); // the page compares its own with version.txt and refreshes itself
+const changelog = await readFile('CHANGELOG.md', 'utf8');
+// "v0.2.0 Dec 24 2026", with the date that the changelog gives for this version.
+const released = changelog.split('\n').find(line => line.startsWith(`## [${pkg.version}]`))?.match(/\((\d{4}-\d\d-\d\d)\)/)?.[1];
+const release = `v${pkg.version}${released ? ` ${new Date(released).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).replace(',', '')}` : ''}`;
 const common = { bundle: true, minify: true, logLevel: 'warning' };
 // The licences of what ends up in the page: ours, the fonts' and the QR library's.
 const fonts = Object.keys(pkg.devDependencies).filter(name => name.startsWith('@fontsource/'));
@@ -17,7 +21,7 @@ const licences = [
 for (const outdir of ['dist/web', 'dist/site']) {
   await build({
     ...common, entryPoints: { app: 'src/web/app.ts' }, outdir, format: 'esm', target: 'es2023',
-    define: { STANDALONE: String(outdir === 'dist/site'), VERSION: JSON.stringify(version), RELEASE: JSON.stringify(pkg.version), CHANGELOG: JSON.stringify(await readFile('CHANGELOG.md', 'utf8')) },
+    define: { STANDALONE: String(outdir === 'dist/site'), VERSION: JSON.stringify(version), RELEASE: JSON.stringify(release), CHANGELOG: JSON.stringify(changelog) },
   });
   await build({
     ...common, entryPoints: { app: 'src/web/app.css' }, outdir, assetNames: 'fonts/[name]-[hash]',

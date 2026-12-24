@@ -16,7 +16,7 @@ import { closePicker, openDialog, openPicker, type Option, thumbnails } from './
 
 declare const STANDALONE: boolean; // set by build.mjs: no server, everything in the browser
 declare const VERSION: string;     // set by build.mjs: different for every build
-declare const RELEASE: string;     // the version people see, from package.json
+declare const RELEASE: string;     // the version and date people see, like "v0.2.0 Dec 24 2026"
 declare const CHANGELOG: string;   // CHANGELOG.md
 const backend: Backend = STANDALONE ? browserBackend() : serverBackend();
 imagesFrom(backend.image);
@@ -740,7 +740,7 @@ $('backup').onchange = async () => {
   } catch (e) { complain(e); }
 };
 
-$('release').textContent = `Tacky ${RELEASE}`;
+$('release').textContent = RELEASE;
 $('release').onclick = () => openDialog('What is new', renderChangelog(CHANGELOG));
 
 // --- a new version ---------------------------------------------------------------------------
