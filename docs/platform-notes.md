@@ -46,6 +46,8 @@ Facts and traps found while building. "Checked" means it was tried here.
 - To try the sandbox without a provisioning profile: `--mac dir` with `electronDist` set to the unpacked `mas` edition, another `appId`, the store's entitlements, `preAutoEntitlements=false` and the Developer ID. To look inside it needs `network.server` as well, for the debugging port; the store version must not have that.
 - `build/after-pack.mjs` takes out what Electron's `Info.plist` says about the camera, the microphone and Bluetooth, in every Mac version. `extendInfo` cannot: it only adds, and `null` makes a broken file.
 - Signing the real package takes about 4 minutes. A package signed for the store does not start on this Mac; TestFlight is the way to try it.
+- The provisioning profile must be readable for everybody (`chmod 644`) before the build: it is copied into the app as it is, and Apple refuses the upload when only its owner can read it (error 90255).
+- Upload with `xcrun altool --upload-app -t macos`. The key for notarization may do that too. Apple takes each version number once.
 - The store version keeps its labels in its own container. Labels of the other Mac app move with Export and Import.
 
 ## Releases
