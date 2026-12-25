@@ -5,7 +5,7 @@
 
 ### Features
 
-* a version for the Mac App Store, which asks before it counts anything ([9d426e2](https://github.com/allixsenos/tacky/commit/9d426e24d0b26da3a9a8ae03b7a16865a349daf6))
+* a version adapted for the Mac App Store ([9d426e2](https://github.com/allixsenos/tacky/commit/9d426e24d0b26da3a9a8ae03b7a16865a349daf6))
 
 ## [0.4.0](https://github.com/allixsenos/tacky/compare/v0.3.0...v0.4.0) (2026-12-24)
 
