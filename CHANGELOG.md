@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/allixsenos/tacky/compare/v0.5.0...v0.6.0) (2026-12-26)
+
+
+### Features
+
+* a frame with Santa's sleigh and reindeer, for name tags on gifts ([b2a8703](https://github.com/allixsenos/tacky/commit/b2a87031b0eed3665ad2c0553a6aacdccc825b4a))
+
 ## [0.5.0](https://github.com/allixsenos/tacky/compare/v0.4.0...v0.5.0) (2026-12-24)
 
 
