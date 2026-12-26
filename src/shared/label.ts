@@ -1,16 +1,47 @@
 // The label document: a roll plus a tree of blocks. A split shares its area
 // between two children, so blocks never overlap and always fill the label.
 
-export const FRAMES = [
-  ['none', 'No frame'], ['underline', 'Underline'], ['rails', 'Over and under'],
-  ['single', 'Single line'], ['thick', 'Thick line'], ['double', 'Double line'],
-  ['rounded', 'Rounded'], ['rounded-double', 'Rounded double'], ['curls', 'Curled corners'],
-  ['dashed', 'Dashed'], ['dotted', 'Dotted'], ['corners', 'Corner marks'], ['tabs', 'Corner tabs'],
-  ['ticket', 'Ticket'], ['hexagon', 'Hexagon'], ['notebook', 'Notebook'], ['pencil', 'Note and pencil'],
-  ['vines', 'Vines'], ['pixels', 'Pixels'], ['stars', 'Stars'], ['hearts', 'Hearts'],
-  ['dots', 'Dots'], ['flowers', 'Flowers'], ['sleigh', "Santa's sleigh"],
+export const FRAME_GROUPS = [
+  ['Plain', [
+    ['none', 'No frame'], ['underline', 'Underline'], ['rails', 'Over and under'],
+    ['single', 'Single line'], ['thick', 'Thick line'], ['double', 'Double line'],
+    ['rounded', 'Rounded'], ['rounded-double', 'Rounded double'],
+    ['dashed', 'Dashed'], ['dotted', 'Dotted'], ['corners', 'Corner marks'], ['tabs', 'Corner tabs'],
+  ]],
+  ['Decorative', [
+    ['curls', 'Curled corners'], ['ticket', 'Ticket'], ['hexagon', 'Hexagon'], ['notebook', 'Notebook'], ['pencil', 'Note and pencil'],
+    ['vines', 'Vines'], ['pixels', 'Pixels'], ['stars', 'Stars'], ['hearts', 'Hearts'],
+    ['dots', 'Dots'], ['flowers', 'Flowers'],
+  ]],
+  ['Christmas', [
+    ['sleigh', "Santa's sleigh"], ['chimney-top', 'Chimney, scene'], ['chimney-side', 'Chimney, picture'],
+    ['chimney-around', 'Chimney, border'], ['stockings-top', 'Stockings, scene'], ['stockings-side', 'Stockings, picture'],
+    ['stockings-string', 'Stockings, garland'], ['train-top', 'Gift train, scene'], ['train-side', 'Gift train, picture'],
+    ['gifts-side', 'Gifts, picture'], ['gifts-around', 'Gifts, border'], ['lights-top', 'Tree lights, scene'],
+    ['lights-side', 'Tree lights, picture'], ['lights-around', 'Tree lights, border'], ['snowman-top', 'Snowman, scene'],
+    ['snowman-side', 'Snowman, picture'], ['snowman-around', 'Snowman, border'], ['nativity-top', 'Nativity, scene'],
+    ['nativity-side', 'Nativity, picture'], ['nativity-around', 'Nativity, border'], ['nikola-top', 'Saint Nicholas, scene'],
+    ['nikola-side', 'Saint Nicholas, picture'], ['nikola-around', 'Saint Nicholas, border'],
+  ]],
+  ['Holidays', [
+    ['lunar-top', 'Lunar New Year, scene'], ['lunar-side', 'Lunar New Year, picture'], ['lunar-string', 'Lunar New Year, garland'],
+    ['valentine-top', 'Valentine, scene'], ['valentine-side', 'Valentine, picture'], ['valentine-string', 'Valentine, garland'],
+    ['carnations-top', 'Carnations, scene'], ['carnations-side', 'Carnations, picture'], ['carnations-around', 'Carnations, border'],
+    ['easter-top', 'Easter, scene'], ['easter-side', 'Easter, picture'], ['easter-around', 'Easter, border'],
+    ['mum-top', "Mother's Day, scene"], ['mum-side', "Mother's Day, picture"], ['mum-around', "Mother's Day, border"],
+  ]],
+  ['Life events', [
+    ['birthday-top', 'Birthday, scene'], ['birthday-side', 'Birthday, picture'], ['birthday-string', 'Birthday, garland'],
+    ['birthday-around', 'Birthday, border'], ['anniversary-top', 'Anniversary, scene'], ['anniversary-side', 'Anniversary, picture'],
+    ['anniversary-swans', 'Anniversary, swans'], ['anniversary-laurel', 'Anniversary, laurel'], ['wedding-top', 'Wedding, scene'],
+    ['wedding-side', 'Wedding, picture'], ['wedding-rings', 'Wedding, rings'], ['wedding-string', 'Wedding, garland'],
+    ['baby-top', 'New baby, scene'], ['baby-side', 'New baby, picture'], ['baby-string', 'New baby, garland'],
+    ['graduation-top', 'Graduation, scene'], ['graduation-side', 'Graduation, picture'], ['graduation-around', 'Graduation, border'],
+    ['home-top', 'New home, scene'], ['home-side', 'New home, picture'], ['home-string', 'New home, garland'],
+  ]],
 ] as const;
-export type FrameStyle = (typeof FRAMES)[number][0];
+export type FrameStyle = (typeof FRAME_GROUPS)[number][1][number][0];
+export const FRAMES: (readonly [FrameStyle, string])[] = FRAME_GROUPS.map(([, frames]) => frames).flat() as (readonly [FrameStyle, string])[];
 
 export type TextBlock = {
   id: string; kind: 'text'; text: string;

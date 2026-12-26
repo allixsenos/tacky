@@ -48,6 +48,7 @@ The old app lives in `~/dev/brother_ql_app` (http://localhost:5050) and stays as
 - **Frames reserve their own room**, so text never runs under a frame. A frame goes around just the text or the whole area.
 - The 23 frames are inspired by the frame set of Luka's Brother PT-H110 handheld. They are our own drawings, not Brother's artwork.
 - **Santa's sleigh** (12-26) is the 24th frame, for name tags on gifts. The sleigh rides on top of the box, not beside the text, so that a name keeps the full width. The number of reindeer follows the width.
+- **Frames for holidays and occasions** (12-26): several versions of each, as a scene on top of the box, a picture beside the text, a border, a garland or two branches. Luka picked them one by one from 82 and dropped Saint Lucy, Three Kings, Befana, Eid, Father's Day, Diwali, Hanukkah and Communion. No words in them, so that a tag works in every language. `scenes.ts` holds these layouts and `art.ts` the drawings; a new one is a drawing and a line in `SCENES`, plus its name in `FRAME_GROUPS`. The frame picker has groups since then.
 - **Negative** (white on black) for the text's own box, a block, or the whole label. Luka loves this one.
 
 ## QR codes

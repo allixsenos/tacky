@@ -1,7 +1,8 @@
 // Runs in a real browser engine: draws labels and reads them back.
 import jsqr from 'jsqr';
-import { type Block, FRAMES, imageBlock, type Label, newLabel, place, qrBlock, textBlock } from '../src/shared/label.ts';
+import { type Block, FRAMES, type FrameStyle, imageBlock, type Label, newLabel, place, qrBlock, textBlock } from '../src/shared/label.ts';
 import { ROLLS } from '../src/shared/rolls.ts';
+import { SCENES } from '../src/web/art.ts';
 import { drawLabel, imagesFrom, prepare, type Rect, toBits } from '../src/web/draw.ts';
 
 // The package's types and its real shape disagree about `default`.
@@ -101,11 +102,34 @@ async function run() {
     check(!d.problems.length && white > quiet - 0.2 && (quiet === 4 || white < 4), `${white.toFixed(1)} white squares next to ${what}, ${side}`);
   }
 
-  // The sleigh's frame stays out of the blocks, because a picture or a black block fills its whole area.
-  for (const r of ROLLS) for (const turned of [false, true]) {
-    const label: Label = { ...newLabel(r.id), turned, frame: 'sleigh', root: textBlock(' ') }, d = drawLabel(label);
+  // Every scene can be picked, and every frame that can be picked is drawn.
+  const picked = FRAMES.map(([f]) => f);
+  check(new Set(picked).size === picked.length && Object.keys(SCENES).every(s => (picked as string[]).includes(s)), 'the list of frames and the scenes differ');
+  for (const [frame] of FRAMES) if (frame !== 'none') {
+    const label: Label = { ...newLabel(), frame, root: textBlock(' ') }, d = drawLabel(label);
+    check(inkIn(d.canvas, { x: 0, y: 0, w: d.canvas.width, h: d.canvas.height }, false).lines > 0, `${frame} draws nothing`);
+  }
+
+  // The frames with pictures stay out of the blocks, because a picture or a black block fills its whole area.
+  for (const frame of ['sleigh', ...Object.keys(SCENES)] as FrameStyle[]) for (const r of ROLLS) for (const turned of [false, true]) {
+    const label: Label = { ...newLabel(r.id), turned, frame, root: textBlock(' ') }, d = drawLabel(label);
     const box = d.boxes.get((label.root as Block).id)!;
-    if (!d.problems.length) check(inkIn(d.canvas, box, false).lines === 0, `${r.id} turned ${turned}: the sleigh's frame is inside the block`);
+    if (!d.problems.length) check(inkIn(d.canvas, box, false).lines === 0, `${r.id} turned ${turned}: the frame ${frame} is inside the block`);
+  }
+
+  // A picture beside the text gets smaller in a narrow block, rather than push the text out.
+  for (const [name, scene] of Object.entries(SCENES)) if (scene.kind === 'side' || scene.kind === 'ends') for (const frameAround of ['text', 'block'] as const) {
+    const t = { ...textBlock('A'), frame: name as FrameStyle, frameAround }, label = { ...newLabel(), root: place(t, 'right', textBlock(' '), 0.75) };
+    const d = drawLabel(label);
+    check(d.boxes.get(t.id)!.w === 174 && !d.notes.length, `${name}/${frameAround}: no room for the text in a narrow block`);
+  }
+
+  // Text that wraps makes the picture beside it larger, and has to wrap again for that.
+  {
+    const t: Block = { ...textBlock('HELLO WORLD HELLO WORLD HELLO WORLD HELLO WORLD'), font: 'Press Start 2P', weight: 400, size: 10, frame: 'train-side', frameAround: 'text' }, label = { ...newLabel('23x23'), root: t };
+    await prepare(label);
+    const d = drawLabel(label);
+    check(d.textSizes.get(t.id) === 10 && !d.notes.length, `wrapped text beside a picture: ${d.textSizes.get(t.id)} ${d.notes[0]?.text ?? ''}`);
   }
 
   // A frame that leaves no room stops the print, and the smallest block with any frame still draws.

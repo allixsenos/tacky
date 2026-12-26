@@ -63,13 +63,13 @@ export function drawLabel(label: Label): Drawing {
 
   let area: Rect = { x: 0, y: 0, w: geo.width, h: geo.height };
   if (label.frame !== 'none') {
-    const e = 3, m = frameMargins(label.frame, geo.height - 2 * e);
+    const e = 3, m = frameMargins(label.frame, geo.height - 2 * e, geo.width - 2 * e);
     // Blocks pad themselves, so the frame margin can give that much back.
     const gap = (n: number) => e + Math.max(0, n - PAD);
     const inside = { x: gap(m.l), y: gap(m.t), w: geo.width - gap(m.l) - gap(m.r), h: geo.height - gap(m.t) - gap(m.b) };
     if (Math.min(inside.w, inside.h) < 2 * PAD + MIN_TEXT) out.problems.push({ id: '', text: 'This frame leaves no room on this label. Choose another one.' });
     else {
-      drawFrame(ctx, label.frame, e, e, geo.width - 2 * e, geo.height - 2 * e, ink, paper);
+      drawFrame(ctx, label.frame, e, e, geo.width - 2 * e, geo.height - 2 * e, ink, paper, geo.width - 2 * e);
       area = inside;
     }
   }
@@ -162,12 +162,12 @@ function drawText(ctx: CanvasRenderingContext2D, b: TextBlock, r: Rect, label: L
     if (b.frame === 'none') return { l: hug, t: hug, r: hug, b: hug };
     let h = room.h;
     if (around) {
-      const flat = frameMargins(b.frame, 0);
+      const flat = frameMargins(b.frame, 0, room.w);
       h = textHeight + flat.t + flat.b + 2 * hug;
       // A margin above or below can grow with the frame, so settle on a height.
-      for (let i = 0; i < 12; i++) { const g = frameMargins(b.frame, h); h = textHeight + g.t + g.b + 2 * hug; }
+      for (let i = 0; i < 12; i++) { const g = frameMargins(b.frame, h, room.w); h = textHeight + g.t + g.b + 2 * hug; }
     }
-    const m = frameMargins(b.frame, h);
+    const m = frameMargins(b.frame, h, room.w);
     return { l: m.l + hug, t: m.t + hug, r: m.r + hug, b: m.b + hug };
   };
 
@@ -180,8 +180,14 @@ function drawText(ctx: CanvasRenderingContext2D, b: TextBlock, r: Rect, label: L
   const at = (size: number) => {
     const probe = setLines(ctx, b, size, null);
     if (b.size === 'fit') return probe;
-    const m = margins(probe.h);
-    return setLines(ctx, b, size, room.w - m.l - m.r);
+    // More lines can make the frame's sides wider, which can take more lines again.
+    let lines = probe;
+    for (let i = 0, h = NaN; i < 6 && lines.h !== h; i++) {
+      h = lines.h;
+      const m = margins(h);
+      lines = setLines(ctx, b, size, room.w - m.l - m.r);
+    }
+    return lines;
   };
   let lo = MIN_TEXT, hi = b.size === 'fit' ? MAX_TEXT : b.size, best = at(lo);
   if (!fits(best)) out.notes.push({ id: b.id, text: 'The text does not fit. Make the block larger or shorten the text.' });
@@ -197,7 +203,7 @@ function drawText(ctx: CanvasRenderingContext2D, b: TextBlock, r: Rect, label: L
   const x = room.x + spot(b.align, room.w - outer.w), y = room.y + spot(b.valign, room.h - outer.h);
   if (b.frame !== 'none') {
     const f = around ? { x, y, ...outer } : room;
-    drawFrame(ctx, b.frame, f.x, f.y, f.w, f.h, ink, paper);
+    drawFrame(ctx, b.frame, f.x, f.y, f.w, f.h, ink, paper, room.w);
   }
   const tx = Math.round(x + m.l), ty = Math.round(y + m.t);
   ctx.fillStyle = ink;

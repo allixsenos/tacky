@@ -1,5 +1,7 @@
 // Decorative frames, drawn as vectors in the current ink colour.
 import type { FrameStyle } from '../shared/label.ts';
+import { SCENES } from './art.ts';
+import { drawScene, sceneMargins } from './scenes.ts';
 import { drawSleigh, sleighHeight, snowDepth } from './sleigh.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -12,8 +14,9 @@ const endZone = (h: number) => unit(h) * 0.62;
 
 export type Margins = { l: number; t: number; r: number; b: number };
 
-/** Room a frame needs between its outer edge and what it surrounds. */
-export function frameMargins(style: FrameStyle, h: number): Margins {
+/** Room a frame needs between its outer edge and what it surrounds. `room` is the most width it can get. */
+export function frameMargins(style: FrameStyle, h: number, room: number): Margins {
+  if (style in SCENES) return sceneMargins(style, h, room);
   const u = unit(h);
   const even = (n: number): Margins => ({ l: n, t: n, r: n, b: n });
   if (ENDS.has(style)) return { l: endZone(h) + 14, r: endZone(h) + 14, t: 20, b: 20 };
@@ -39,11 +42,12 @@ export function frameMargins(style: FrameStyle, h: number): Margins {
   }
 }
 
-export function drawFrame(ctx: Ctx, style: FrameStyle, x: number, y: number, w: number, h: number, ink: string, paper: string) {
+export function drawFrame(ctx: Ctx, style: FrameStyle, x: number, y: number, w: number, h: number, ink: string, paper: string, room: number) {
   if (style === 'none') return;
   const u = unit(h), cy = h / 2;
   ctx.save();
   ctx.translate(x, y);
+  if (style in SCENES) { drawScene(ctx, style, w, h, ink, paper, room); ctx.restore(); return; }
   ctx.strokeStyle = ctx.fillStyle = ink;
   ctx.lineJoin = 'round';
 

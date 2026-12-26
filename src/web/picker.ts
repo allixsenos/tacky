@@ -12,6 +12,16 @@ dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close();
 
 let drawing: Promise<unknown> = Promise.resolve();
 
+/** A long label has millions of dots, and a picker keeps a drawing of it for every option. */
+function small(full: HTMLCanvasElement) {
+  const q = Math.sqrt(500_000 / (full.width * full.height));
+  if (q >= 1) return full;
+  const c = el('canvas', { width: Math.max(1, Math.round(full.width * q)), height: Math.max(1, Math.round(full.height * q)) }), ctx = c.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(full, 0, 0, c.width, c.height);
+  return c;
+}
+
 /** Makes small drawings of labels, each drawn once it scrolls into view in `root`. */
 export function thumbnails(root: Element | null = null) {
   const watcher = new IntersectionObserver(entries => {
@@ -23,7 +33,7 @@ export function thumbnails(root: Element | null = null) {
       drawing = drawing.then(async () => {
         if (!thumb.isConnected) return;
         await prepare(label);
-        thumb.replaceChildren(drawLabel(label).canvas);
+        thumb.replaceChildren(small(drawLabel(label).canvas));
         await new Promise(requestAnimationFrame);
       }).catch(console.error);
     }

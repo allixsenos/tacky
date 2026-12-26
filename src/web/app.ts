@@ -1,5 +1,5 @@
 import {
-  type Block, blocks, findBlock, FRAMES, type FrameStyle, imageBlock, type Label, moveBlock, newId, newLabel,
+  type Block, blocks, findBlock, FRAME_GROUPS, FRAMES, type FrameStyle, imageBlock, type Label, moveBlock, newId, newLabel,
   type Node, place, qrBlock, removeBlock, replaceBlock, setRatio, type Side, textBlock,
 } from '../shared/label.ts';
 import { DOTS_PER_MM, FEED, geometry, getRoll, isContinuous, MIN_LINES, ROLLS } from '../shared/rolls.ts';
@@ -466,6 +466,16 @@ function choices<V>(title: string, list: readonly (readonly [V, string])[], now:
   openPicker(title, [{ options: list.map(([v, name]) => ({ name, label: make(v), current: v === now })) }], change, extras);
 }
 
+/** All frames in groups, with a button for each group that goes there. */
+function pickFrame(now: FrameStyle, make: (f: FrameStyle) => Label) {
+  const jumps = FRAME_GROUPS.map(([title], i) => el('button', { type: 'button', onclick: () => {
+    const head = document.querySelectorAll('#picker h3')[i];
+    head.scrollIntoView();
+    head.nextElementSibling!.querySelector('button')!.focus({ preventScroll: true });
+  } }, title));
+  openPicker('Frame', FRAME_GROUPS.map(([title, frames]) => ({ title, options: frames.map(([f, name]) => ({ name, label: make(f), current: f === now })) })), change, jumps);
+}
+
 function showPanels() {
   showSettings();
   const roll = getRoll(label.roll);
@@ -516,7 +526,7 @@ function lookSettings(): HTMLElement[] {
   const now = read(), out: HTMLElement[] = [];
   const places = block.kind !== 'text' || ONLY_LABEL ? [] : [text, single ? whole : ['block', 'This block'] as const];
   if (ONLY_LABEL || single || block.kind === 'text') {
-    out.push(setting('Frame', frameName(now.frame), () => choices('Frame', FRAMES, read().frame, frame => write({ frame }))));
+    out.push(setting('Frame', frameName(now.frame), () => pickFrame(read().frame, frame => write({ frame }))));
     if (now.frame !== 'none' && places.length) out.push(setting('Frame around', places.find(([v]) => v === now.around)![1], () =>
       choices('Frame around', places, read().around, around => write({ around }))));
   }
