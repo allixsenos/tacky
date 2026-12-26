@@ -6,7 +6,7 @@ Public at https://github.com/allixsenos/tacky since 2026-12-24, MIT. A push to `
 
 ## Finished and in daily use (up to `8b7285e`)
 
-Block editor with text, QR and picture blocks; dividers, dragging with feedback, trash button; 23 frames; negative; Fit; preview pickers; 33 bundled fonts plus stock suggestions; text under QR codes; undo and redo; per-browser label and history; saved labels; roll check and confirmed copies; container; Mac app.
+Block editor with text, QR and picture blocks; dividers, dragging with feedback, trash button; 24 frames; negative; Fit; preview pickers; 33 bundled fonts plus stock suggestions; text under QR codes; undo and redo; per-browser label and history; saved labels; roll check and confirmed copies; container; Mac app.
 
 - **Live copy:** http://localhost:5055, started by hand with `nohup ./live.sh > live/server.log 2>&1 &`. It stops when the Mac restarts; starting it at login was offered, not requested. It restarts itself after `npm run live`. Its data is in `~/Library/Application Support/label-maker/labels`, shared with the Mac app.
 - **Mac app:** the latest build is `release/0.1.1`. It lacks text under QR codes, undo, per-browser IDs, drag feedback, PDF, backup, the theme, drawings of saved labels and refreshing itself. Each release has a new `.dmg`, for Apple silicon, signed and notarized since 0.4.0.

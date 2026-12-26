@@ -101,6 +101,13 @@ async function run() {
     check(!d.problems.length && white > quiet - 0.2 && (quiet === 4 || white < 4), `${white.toFixed(1)} white squares next to ${what}, ${side}`);
   }
 
+  // The sleigh's frame stays out of the blocks, because a picture or a black block fills its whole area.
+  for (const r of ROLLS) for (const turned of [false, true]) {
+    const label: Label = { ...newLabel(r.id), turned, frame: 'sleigh', root: textBlock(' ') }, d = drawLabel(label);
+    const box = d.boxes.get((label.root as Block).id)!;
+    if (!d.problems.length) check(inkIn(d.canvas, box, false).lines === 0, `${r.id} turned ${turned}: the sleigh's frame is inside the block`);
+  }
+
   // A frame that leaves no room stops the print, and the smallest block with any frame still draws.
   for (const r of ROLLS) for (const turned of [false, true]) for (const [frame] of FRAMES) {
     const label: Label = { ...newLabel(r.id), turned, frame }, d = drawLabel(label), box = d.boxes.get((label.root as Block).id)!;

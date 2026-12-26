@@ -164,6 +164,8 @@ function drawText(ctx: CanvasRenderingContext2D, b: TextBlock, r: Rect, label: L
     if (around) {
       const flat = frameMargins(b.frame, 0);
       h = textHeight + flat.t + flat.b + 2 * hug;
+      // A margin above or below can grow with the frame, so settle on a height.
+      for (let i = 0; i < 12; i++) { const g = frameMargins(b.frame, h); h = textHeight + g.t + g.b + 2 * hug; }
     }
     const m = frameMargins(b.frame, h);
     return { l: m.l + hug, t: m.t + hug, r: m.r + hug, b: m.b + hug };

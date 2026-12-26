@@ -47,6 +47,7 @@ The old app lives in `~/dev/brother_ql_app` (http://localhost:5050) and stays as
 - **Fit** is the default size: each typed line stays on one line, at the largest size that fits. A chosen number wraps, and shrinks if it does not fit.
 - **Frames reserve their own room**, so text never runs under a frame. A frame goes around just the text or the whole area.
 - The 23 frames are inspired by the frame set of Luka's Brother PT-H110 handheld. They are our own drawings, not Brother's artwork.
+- **Santa's sleigh** (12-26) is the 24th frame, for name tags on gifts. The sleigh rides on top of the box, not beside the text, so that a name keeps the full width. The number of reindeer follows the width.
 - **Negative** (white on black) for the text's own box, a block, or the whole label. Luka loves this one.
 
 ## QR codes

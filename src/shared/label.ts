@@ -8,7 +8,7 @@ export const FRAMES = [
   ['dashed', 'Dashed'], ['dotted', 'Dotted'], ['corners', 'Corner marks'], ['tabs', 'Corner tabs'],
   ['ticket', 'Ticket'], ['hexagon', 'Hexagon'], ['notebook', 'Notebook'], ['pencil', 'Note and pencil'],
   ['vines', 'Vines'], ['pixels', 'Pixels'], ['stars', 'Stars'], ['hearts', 'Hearts'],
-  ['dots', 'Dots'], ['flowers', 'Flowers'],
+  ['dots', 'Dots'], ['flowers', 'Flowers'], ['sleigh', "Santa's sleigh"],
 ] as const;
 export type FrameStyle = (typeof FRAMES)[number][0];
 

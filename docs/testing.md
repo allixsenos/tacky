@@ -3,7 +3,7 @@
 Every change: `npx tsc`, `npm test`, `npm run test:render`, `npm run test:site`, then look at it in a browser on a test copy. The first three can run in parallel; the last one rebuilds `dist/`.
 
 - `npm test`: printer data against stored hashes, status parsing, a printer that fails in several ways, the block tree, label geometry, storage and access rules.
-- `npm run test:render`: QR codes scan in all 23 frames, normal and negative, and with text under them; text stays inside its block; the white border of a QR code; frames that leave no room; every roll gives exactly the size the printer expects. The last full run made about 2,000 checks. It gives up after 60 seconds.
+- `npm run test:render`: QR codes scan in all 24 frames, normal and negative, and with text under them; text stays inside its block; the white border of a QR code; frames that leave no room; every roll gives exactly the size the printer expects. The last full run made about 2,000 checks. It gives up after 60 seconds.
 - `npm run test:site` (`tests/site.mjs`): uses the version without a back end like a person would. It adds a picture, saves a label, reloads, undoes, connects, prints two copies, saves PDFs, exports, empties the browser and imports. Then it takes the backup to the version with a back end, prints there, and brings a new backup back. `work()` in it is about not losing anything: closing at once, two tabs, saved labels with the same name, a start that fails, a refresh during an import. The dots on the screen must equal those in the print data and in the PDF. Uses free ports, a temporary folder and no real printer.
 
 Electron may print `sandbox_extension_issue_file failed`. It is harmless.

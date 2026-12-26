@@ -1,5 +1,6 @@
 // Decorative frames, drawn as vectors in the current ink colour.
 import type { FrameStyle } from '../shared/label.ts';
+import { drawSleigh, sleighHeight, snowDepth } from './sleigh.ts';
 
 type Ctx = CanvasRenderingContext2D;
 const ENDS = new Set<FrameStyle>(['vines', 'pixels', 'stars', 'hearts', 'dots', 'flowers']);
@@ -29,6 +30,11 @@ export function frameMargins(style: FrameStyle, h: number): Margins {
     case 'hexagon': return { l: u * 0.3 + 16, r: u * 0.3 + 16, t: 20, b: 20 };
     case 'notebook': return { l: 52, r: 20, t: 18, b: 18 };
     case 'pencil': return { l: 26, r: u * 0.42 + 20, t: 20, b: 20 };
+    case 'sleigh': {
+      // Clear of the snow and the round corners even for a picture or a black block, which have no padding.
+      const roof = sleighHeight(h);
+      return { l: 22, r: 22, t: roof + 13 + 14 * snowDepth(roof), b: 20 };
+    }
     default: return even(20);
   }
 }
@@ -143,6 +149,29 @@ export function drawFrame(ctx: Ctx, style: FrameStyle, x: number, y: number, w: 
       ctx.strokeStyle = paper;
       line(3, -wd / 2, -len * 0.2, wd / 2, -len * 0.2);
       line(3, -wd / 2, -len * 0.87, wd / 2, -len * 0.87);
+      break;
+    }
+    case 'sleigh': {
+      // A box around the text, with a roof of snow for the sleigh to ride on.
+      const roof = sleighHeight(h);
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.roundRect(2, roof, w - 4, h - roof - 2, [0, 0, radius, radius]); ctx.stroke();
+      // The lower edge of the snow: uneven drips, as [width, depth].
+      const drips = [[58, 14], [34, 8], [46, 12], [26, 6], [64, 13], [38, 9]];
+      const less = snowDepth(roof);
+      let end = 0, count = 0;
+      while (end < w - 4) end += drips[count++ % drips.length][0];
+      const fit = (w - 4) / end;
+      let at = 2;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(at, roof + 5);
+      for (let i = 0; i < count; i++) {
+        const [wide, deep] = drips[i % drips.length], next = at + wide * fit, low = roof + deep * less * 1.32;
+        ctx.bezierCurveTo(at + 3, low, next - 3, low, next, roof + 5);
+        at = next;
+      }
+      ctx.stroke();
+      drawSleigh(ctx, w, roof, ink, paper);
       break;
     }
     default: ends(style);
