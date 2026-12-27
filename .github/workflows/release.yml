@@ -122,6 +122,9 @@ jobs:
     needs: release-please
     if: ${{ !cancelled() && (needs.release-please.outputs.created == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: macos-latest
+    concurrency: # one at a time and in order: Apple refuses a lower number after a higher one
+      group: testflight
+      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
