@@ -134,6 +134,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm test
       # Apple takes every build number once, and each must be higher than the last: the
       # minutes since 1970. The number of the run would be older than the wait for its turn.
       - run: |
