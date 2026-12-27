@@ -122,7 +122,7 @@ jobs:
     needs: release-please
     if: ${{ !cancelled() && (needs.release-please.outputs.created == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: macos-latest
-    concurrency: # one at a time and in order: Apple refuses a lower number after a higher one
+    concurrency: # one at a time, and none is skipped
       group: testflight
       queue: max
     steps:
@@ -134,10 +134,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Apple takes every build number once, and each must be higher than the last.
+      # Apple takes every build number once, and each must be higher than the last: the
+      # minutes since 1970. The number of the run would be older than the wait for its turn.
       - run: |
           printf '%s' "$PROFILE" | base64 -d > "$RUNNER_TEMP/tacky.provisionprofile"
-          TACKY_PROFILE="$RUNNER_TEMP/tacky.provisionprofile" npm run package:mas -- -c.mas.bundleVersion="$GITHUB_RUN_NUMBER" --publish never
+          TACKY_PROFILE="$RUNNER_TEMP/tacky.provisionprofile" npm run package:mas -- -c.mas.bundleVersion="$(($(date +%s) / 60))" --publish never
         env:
           UMAMI_WEBSITE: ${{ vars.UMAMI_WEBSITE }}
           PROFILE: ${{ secrets.STORE_PROFILE }}
