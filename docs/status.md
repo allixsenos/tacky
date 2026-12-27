@@ -47,11 +47,11 @@ The checklist from before the handover, with how each point was checked:
 
 ## Next step
 
-The Mac App Store. The version for it is built and works in Apple's sandbox. The certificates and the profile exist, and `npm run package:mas` makes a signed package (12-25). In the store it is called "Tacky Label Maker", because "Tacky" was taken; the app itself stays Tacky. Support is through GitHub issues. 0.5.0 was uploaded to App Store Connect on 12-25. Still to do: trying it through TestFlight, with the windows for saving and opening files, and the text and pictures for the store.
+The Mac App Store. The version for it is built and works in Apple's sandbox. The certificates and the profile exist, and `npm run package:mas` makes a signed package (12-25). In the store it is called "Tacky Label Maker", because "Tacky" was taken; the app itself stays Tacky. Support is through GitHub issues. Luka installed 0.5.0 through TestFlight and printed a label with it (12-25). The text and pictures for the store are in `release/app-store`, which is not in the repo. Still to do: filling them in, a video of a print for the reviewer, and the review itself.
 
 ## Not verified
 
-- Printing on paper from a Mac, in the browser, in the Mac app or from the copy on port 5055. Luka confirmed on 12-24 that the public page prints on the QL-570 from an Android phone over USB, and that is the only print reported so far.
+- Printing on paper from a Mac in the browser or from the copy on port 5055. Luka printed on the QL-570 from an Android phone with the public page (12-24) and from the TestFlight version on a Mac (12-25), both over USB.
 - The container printing over USB on the Raspberry Pi. It needs a 64-bit OS.
 - Any model other than the QL-570, and any network printer.
 - The stricter printer checks of 12-24 (no answer, a part taken) with the real QL-570: only with pretend printers.

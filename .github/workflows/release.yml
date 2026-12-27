@@ -1,11 +1,17 @@
 # release-please keeps a pull request open with the next version and its changelog.
 # Merging it makes the release, and then the container and the Mac app are built
-# and added. Started by hand, this only builds both and publishes nothing.
+# and added, and the version for the Mac App Store goes to TestFlight. Started by
+# hand, this only builds everything and publishes nothing, unless TestFlight is ticked.
 name: Release
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      testflight:
+        description: Send the Mac App Store version to TestFlight
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -109,3 +115,42 @@ jobs:
           name: mac-app
           path: release/*/*.dmg
           retention-days: 3
+
+  # Only the people in the internal test group at Apple get this. Sending a version
+  # to App Review is always done by hand, in App Store Connect.
+  testflight:
+    needs: release-please
+    if: ${{ !cancelled() && (needs.release-please.outputs.created == 'true' || github.event_name == 'workflow_dispatch') }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag }} # what was released, not what was pushed; empty by hand
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Apple takes every build number once, and each must be higher than the last.
+      - run: |
+          printf '%s' "$PROFILE" | base64 -d > "$RUNNER_TEMP/tacky.provisionprofile"
+          TACKY_PROFILE="$RUNNER_TEMP/tacky.provisionprofile" npm run package:mas -- -c.mas.bundleVersion="$GITHUB_RUN_NUMBER" --publish never
+        env:
+          UMAMI_WEBSITE: ${{ vars.UMAMI_WEBSITE }}
+          PROFILE: ${{ secrets.STORE_PROFILE }}
+          CSC_LINK: ${{ secrets.STORE_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          CSC_INSTALLER_LINK: ${{ secrets.STORE_INSTALLER_CERTIFICATE }}
+          CSC_INSTALLER_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+      - run: codesign --verify --deep --strict release/*/mas-arm64/Tacky.app
+      # Without an upload, Apple only checks the package.
+      - run: |
+          export API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/keys"
+          mkdir "$API_PRIVATE_KEYS_DIR"
+          printf '%s' "$KEY" > "$API_PRIVATE_KEYS_DIR/AuthKey_$KEY_ID.p8"
+          xcrun altool "$ACTION" -f release/*/mas-arm64/*.pkg -t macos --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
+        env:
+          ACTION: ${{ (needs.release-please.outputs.created == 'true' || inputs.testflight) && '--upload-app' || '--validate-app' }}
+          KEY: ${{ secrets.NOTARIZATION_KEY }}
+          KEY_ID: ${{ secrets.NOTARIZATION_KEY_ID }}
+          ISSUER: ${{ secrets.NOTARIZATION_ISSUER }}

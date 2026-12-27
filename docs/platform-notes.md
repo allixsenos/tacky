@@ -47,7 +47,8 @@ Facts and traps found while building. "Checked" means it was tried here.
 - `build/after-pack.mjs` takes out what Electron's `Info.plist` says about the camera, the microphone and Bluetooth, in every Mac version. `extendInfo` cannot: it only adds, and `null` makes a broken file.
 - Signing the real package takes about 4 minutes. A package signed for the store does not start on this Mac; TestFlight is the way to try it.
 - The provisioning profile must be readable for everybody (`chmod 644`) before the build: it is copied into the app as it is, and Apple refuses the upload when only its owner can read it (error 90255).
-- Upload with `xcrun altool --upload-app -t macos`. The key for notarization may do that too. Apple takes each version number once.
+- Each release goes to TestFlight by itself (`testflight` in `release.yml`). To send one without a release: `gh workflow run release.yml -f testflight=true`. The build number is the number of the workflow run, because Apple takes each one once and every next one must be higher. A package built on a Mac has the version as its number, like 0.6.0, which is lower: Apple refuses those from now on.
+- The key for notarization may upload with `altool`, but not change the listing. That takes a key with the role App Manager.
 - The store version keeps its labels in its own container. Labels of the other Mac app move with Export and Import.
 
 ## Releases
